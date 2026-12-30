@@ -1,0 +1,74 @@
+# ZTnet!
+
+App Android nativa per gestire i propri controller [ZTNET](https://github.com/sinamics/ztnet).
+Client non ufficiale, non collegato al progetto ZTNET né a ZeroTier.
+
+## Cosa fa
+
+- Più controller nella stessa app, con email, password e codice 2FA di ZTNET.
+- Si apre solo con impronta o volto; si blocca da sola quando va in secondo piano.
+- Reti personali e di organizzazione: crea, rinomina, elimina.
+- Membri: autorizza, rinomina, assegna indirizzi IP, rimuove e ripristina.
+- Configurazione: rotte, pool IPv4, DNS, rete privata o pubblica.
+- Due pannelli sui pieghevoli aperti e sui tablet.
+- Tema scuro, chiaro o come il telefono.
+
+Richiede Android 9 o successivo, una biometria di classe 3 e un controller ZTNET
+raggiungibile in https. Provata sulle risposte di ZTNET 0.8.8 e 0.8.11.
+
+## Installare
+
+1. Scaricare l'APK dall'ultima [release](https://github.com/tonym961/ZTnet-/releases/latest)
+   e aprirlo sul telefono, consentendo l'installazione da quella fonte.
+2. Aprire l'app e attivare la protezione con impronta o volto.
+3. Aggiungere un controller con il suo indirizzo https, lo stesso che si usa nel browser.
+
+Gli APK ufficiali sono firmati con il certificato che ha questa impronta SHA-256:
+
+```
+0D:C5:6B:4F:23:82:3E:81:C5:E1:80:C6:33:AF:3C:F3:BF:45:99:6B:1A:A6:2A:98:D1:AC:F0:79:78:35:06:83
+```
+
+## Sicurezza
+
+- Password e codici non vengono salvati: resta solo la sessione di ZTNET.
+- Le sessioni sono cifrate (AES-256-GCM) con una chiave dell'Android Keystore che si usa
+  solo dopo la biometria. Se cambiano le impronte registrate, le sessioni si cancellano.
+- Solo https, nessun reindirizzamento verso altri indirizzi, nessun backup nel cloud,
+  schermate bloccate.
+- Nessuna raccolta di dati: l'app parla con i controller aggiunti e con GitHub, solo per
+  cercare aggiornamenti.
+
+## Aggiornamenti
+
+L'app legge l'ultima release di questo repository. Per pubblicarne una:
+
+1. cambiare `appVersion` in `app/build.gradle.kts`;
+2. compilare l'APK di rilascio;
+3. creare una release con etichetta `vX.Y.Z` e l'APK allegato.
+
+L'app installa solo un APK con la stessa firma e una versione più nuova, e solo dopo la
+conferma dell'utente.
+
+## Compilare
+
+Serve il JDK 21 e l'Android SDK 35.
+
+```
+gradlew testDebugUnitTest
+gradlew lintRelease assembleRelease
+```
+
+La firma di rilascio si legge da `keystore.properties` (non incluso):
+
+```
+storeFile=/percorso/chiave.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Senza quel file la release esce non firmata.
+
+`tools/mock-ztnet.mjs` è un server ZTNET simulato, con dati inventati, per provare la
+versione di debug nell'emulatore.

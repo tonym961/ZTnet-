@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+.idea/
+*.iml
+**/build/
+local.properties
+
+# Firma: mai nel repository
+keystore.properties
+*.jks
+*.keystore
+
+# APK di prova e di rilascio: si allegano alle release
+*.apk
