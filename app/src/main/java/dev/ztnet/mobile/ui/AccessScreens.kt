@@ -523,6 +523,13 @@ fun SettingsScreen(app: ZtApp, onBack: () -> Unit) {
                         Text(label)
                     }
                 }
+                if (timeout == AppLock.NEVER) {
+                    Text(
+                        "L'impronta serve solo quando l'app riparte da zero: dopo un riavvio, un aggiornamento o se Android la chiude per liberare memoria. Per bloccarla subito c'è il lucchetto nell'elenco dei controller.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Section("Tema") {
                 ThemeChoice.entries.forEach { choice ->

@@ -14,7 +14,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -57,7 +59,8 @@ class MainActivity : AppCompatActivity() {
                     if (data == null) {
                         LockScreen(app, this@MainActivity)
                     } else {
-                        LaunchedEffect(Unit) { app.sessions.renewAll() }
+                        // A ogni ritorno nell'app, non solo allo sblocco: con il blocco su "Mai" lo sblocco può non esserci per settimane.
+                        LaunchedEffect(Unit) { repeatOnLifecycle(Lifecycle.State.STARTED) { app.sessions.renewAll() } }
                         NavHost(nav, startDestination = "controllers") {
                             composable("controllers") {
                                 ControllersScreen(

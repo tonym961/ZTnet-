@@ -9,7 +9,8 @@ Client non ufficiale, non collegato al progetto ZTNET né a ZeroTier.
 - Più controller nella stessa app, con email, password e codice 2FA di ZTNET oppure con un
   token API, che può non scadere mai.
 - ZeroTier Central Legacy con il token API dell'account. Il nuovo Central non è supportato.
-- Si apre solo con impronta o volto; si blocca da sola quando va in secondo piano.
+- Si apre solo con impronta o volto; si blocca da sola quando va in secondo piano,
+  subito, dopo un po' o mai.
 - Reti personali e di organizzazione: crea, rinomina, elimina.
 - Membri: autorizza, rinomina, assegna indirizzi IP, rimuove e ripristina.
 - Configurazione: rotte, pool IPv4, DNS, rete privata o pubblica.

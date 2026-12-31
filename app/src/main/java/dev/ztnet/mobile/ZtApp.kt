@@ -83,6 +83,7 @@ class AppLock(context: Context, private val vault: Vault, private val sessions: 
     }
 
     override fun onStop(owner: LifecycleOwner) {
+        if (_timeoutSeconds.value == NEVER) return
         stoppedAt = SystemClock.elapsedRealtime()
         handler.postDelayed(lockTask, _timeoutSeconds.value * 1000L)
     }
@@ -96,6 +97,9 @@ class AppLock(context: Context, private val vault: Vault, private val sessions: 
 
     companion object {
         private const val KEY = "lock_after_seconds"
-        val CHOICES = listOf(0 to "Subito", 30 to "30 secondi", 60 to "1 minuto", 300 to "5 minuti")
+
+        /** Finché l'app resta in memoria non si blocca. La chiave dell'archivio non va mai su disco: a processo chiuso serve di nuovo la biometria. */
+        const val NEVER = -1
+        val CHOICES = listOf(0 to "Subito", 30 to "30 secondi", 60 to "1 minuto", 300 to "5 minuti", NEVER to "Mai")
     }
 }
