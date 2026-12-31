@@ -75,6 +75,7 @@ class ZtnetApiClient(
             authorized = null,
             total = o.int("memberCount") ?: 0,
             org = org,
+            subnet = subnetFrom(o),
         )
     }
 

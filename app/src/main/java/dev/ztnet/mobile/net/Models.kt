@@ -58,6 +58,8 @@ data class NetworkSummary(
     val authorized: Int?,
     val total: Int,
     val org: Org?,
+    /** `null` se l'elenco del controller non la dice (ZTNET con email e password). */
+    val subnet: String? = null,
 ) {
     val pending: Int get() = if (authorized == null) 0 else (total - authorized).coerceAtLeast(0)
 
@@ -71,6 +73,7 @@ data class NetworkSummary(
                 authorized = counts.int("authorized") ?: 0,
                 total = counts.int("total") ?: 0,
                 org = org,
+                subnet = subnetFrom(o),
             )
         }
     }
@@ -84,6 +87,9 @@ data class IpPool(val start: String, val end: String)
 internal fun routesFrom(config: JsonObject): List<Route> = config["routes"].arr().map { it.obj() }.mapNotNull { r ->
     r.str("target")?.let { Route(r.str("id"), it, r.str("via")?.ifBlank { null }, r.str("notes").orEmpty()) }
 }
+
+/** La rete IPv4 principale: la prima rotta che non passa da un membro. */
+internal fun subnetFrom(config: JsonObject): String? = routesFrom(config).firstOrNull { it.via == null && '.' in it.target }?.target
 
 internal fun poolsFrom(config: JsonObject): List<IpPool> = config["ipAssignmentPools"].arr().map { it.obj() }.mapNotNull { p ->
     val start = p.str("ipRangeStart") ?: return@mapNotNull null

@@ -9,10 +9,12 @@ import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import dev.ztnet.mobile.data.NetworkIndex
 import dev.ztnet.mobile.data.Sessions
 import dev.ztnet.mobile.security.Vault
 import dev.ztnet.mobile.update.Updater
 import java.io.File
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +23,8 @@ class ZtApp : Application() {
     lateinit var vault: Vault
         private set
     lateinit var sessions: Sessions
+        private set
+    lateinit var networks: NetworkIndex
         private set
     lateinit var lock: AppLock
         private set
@@ -35,6 +39,7 @@ class ZtApp : Application() {
         // Forma da browser mobile: ZTNET la usa per riconoscere il dispositivo.
         val agent = "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL}) ZTnet/${BuildConfig.VERSION_NAME}"
         sessions = Sessions(vault, agent.filter { it.code in 32..126 }, BuildConfig.CENTRAL_API)
+        networks = NetworkIndex(sessions, MainScope())
         lock = AppLock(this, vault, sessions)
         theme = ThemeSetting(this)
         updater = Updater(this)

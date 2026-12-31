@@ -1,6 +1,7 @@
 package dev.ztnet.mobile
 
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
@@ -66,6 +67,8 @@ class MainActivity : AppCompatActivity() {
                                 ControllersScreen(
                                     app = app,
                                     onOpen = { nav.navigate("networks/$it") },
+                                    onOpenNetwork = { cid, nwid -> nav.navigate("network/$cid/$nwid") },
+                                    onOpenOrg = { cid, name -> nav.navigate("networks/$cid?q=${Uri.encode(name)}") },
                                     onAdd = { nav.navigate("login") },
                                     onLogin = { nav.navigate("login?id=$it") },
                                     onSettings = { nav.navigate("settings") },
@@ -77,11 +80,15 @@ class MainActivity : AppCompatActivity() {
                             ) { entry ->
                                 LoginScreen(app, entry.arguments?.getString("id"), onBack = { nav.popBackStack() })
                             }
-                            composable("networks/{cid}") { entry ->
+                            composable(
+                                "networks/{cid}?q={q}",
+                                listOf(navArgument("q") { type = NavType.StringType; nullable = true }),
+                            ) { entry ->
                                 val cid = entry.arguments?.getString("cid").orEmpty()
                                 NetworksScreen(
                                     app = app,
                                     controllerId = cid,
+                                    startQuery = entry.arguments?.getString("q"),
                                     onOpen = { nav.navigate("network/$cid/$it") },
                                     onLogin = { nav.navigate("login?id=$cid") },
                                     onBack = { nav.popBackStack() },

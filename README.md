@@ -14,8 +14,10 @@ Client non ufficiale, non collegato al progetto ZTNET né a ZeroTier.
 - Reti personali e di organizzazione: crea, rinomina, elimina.
 - Membri: autorizza, rinomina, assegna indirizzi IP, rimuove e ripristina.
 - Configurazione: rotte, pool IPv4, DNS, rete privata o pubblica.
+- Ricerca trascinando giù: reti e organizzazioni di tutti i controller insieme, e i membri
+  dentro una rete. Trascinando di più si aggiorna.
 - Due pannelli sui pieghevoli aperti e sui tablet.
-- Tema scuro, chiaro o come il telefono.
+- Tema scuro con i colori di ZTNET, chiaro o come il telefono.
 
 Richiede Android 9 o successivo, una biometria di classe 3 e un controller ZTNET
 raggiungibile in https. Provata sulle risposte di ZTNET 0.8.8 e 0.8.11.
@@ -85,6 +87,9 @@ keyPassword=...
 ```
 
 Senza quel file la release esce non firmata.
+
+Il carattere è [Inter](https://rsms.me/inter/), ridotto ai caratteri latini, con licenza SIL Open
+Font 1.1: il testo è in `app/src/main/assets/licenses/Inter-OFL.txt`.
 
 `tools/mock-ztnet.mjs` è un server ZTNET simulato, con dati inventati, per provare la
 versione di debug nell'emulatore.

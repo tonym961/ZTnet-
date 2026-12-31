@@ -76,7 +76,8 @@ const findMember = (nwid, id) => {
 	if (!m) throw fail("NOT_FOUND", "Member not found", 404);
 	return m;
 };
-const summary = ({ members, ...n }) => {
+// Come il vero ZTNET, negli elenchi per chi entra con email le rotte non ci sono.
+const summary = ({ members, routes, ...n }) => {
 	const live = members.filter((m) => !m.deleted);
 	const authorized = live.filter((m) => m.authorized).length;
 	return { ...n, memberCounts: { authorized, total: live.length, display: `${authorized} (${live.length})` } };

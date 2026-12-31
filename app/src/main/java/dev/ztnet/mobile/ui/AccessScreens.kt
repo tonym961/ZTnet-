@@ -1,11 +1,10 @@
 package dev.ztnet.mobile.ui
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,42 +12,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,21 +38,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -81,7 +52,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ztnet.mobile.AppLock
 import dev.ztnet.mobile.BuildConfig
-import dev.ztnet.mobile.R
 import dev.ztnet.mobile.ThemeChoice
 import dev.ztnet.mobile.ZtApp
 import dev.ztnet.mobile.net.CentralClient
@@ -90,7 +60,6 @@ import dev.ztnet.mobile.net.ZtnetClient
 import dev.ztnet.mobile.net.userMessage
 import dev.ztnet.mobile.security.Biometric
 import dev.ztnet.mobile.security.BiometricState
-import dev.ztnet.mobile.security.Controller
 import dev.ztnet.mobile.security.ControllerKind
 import dev.ztnet.mobile.security.MasterKey
 import dev.ztnet.mobile.security.MasterKeyLostException
@@ -153,20 +122,9 @@ fun LockScreen(app: ZtApp, activity: FragmentActivity) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // L'icona ha un margine per le maschere del launcher: qui si ingrandisce e si ritaglia.
-        Box(Modifier.size(120.dp).clip(RoundedCornerShape(30.dp))) {
-            Image(painterResource(R.drawable.ic_launcher_background), contentDescription = null, Modifier.matchParentSize())
-            Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.matchParentSize().scale(1.35f))
-        }
+        Logo(120.dp)
         Spacer(Modifier.height(20.dp))
-        Text(
-            buildAnnotatedString {
-                append("ZTnet")
-                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("!") }
-            },
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Text("ZTnet!", style = MaterialTheme.typography.displaySmall, color = zt.ztnet)
         Spacer(Modifier.height(8.dp))
         val text = when {
             state == BiometricState.UNAVAILABLE ->
@@ -184,115 +142,17 @@ fun LockScreen(app: ZtApp, activity: FragmentActivity) {
         )
         Spacer(Modifier.height(24.dp))
         when (state) {
-            BiometricState.READY -> Button(::ask, enabled = !asking) {
-                Icon(Icons.Default.Fingerprint, contentDescription = null)
-                Spacer(Modifier.size(8.dp))
-                Text(if (firstRun) "Attiva la protezione" else "Sblocca")
-            }
-            BiometricState.NOT_ENROLLED -> Button({ activity.startActivity(Biometric.enrollIntent()) }) {
-                Text("Apri impostazioni")
-            }
+            BiometricState.READY -> ZtButton(
+                if (firstRun) "Attiva la protezione" else "Sblocca", ::ask,
+                icon = Icons.Rounded.Fingerprint, enabled = !asking, height = 56.dp,
+            )
+            BiometricState.NOT_ENROLLED -> ZtButton("Apri impostazioni", { activity.startActivity(Biometric.enrollIntent()) }, height = 56.dp)
             BiometricState.UNAVAILABLE -> Unit
         }
         error?.let {
             Spacer(Modifier.height(16.dp))
             Box(Modifier.widthIn(max = 420.dp)) { Message(it, isError = true) }
         }
-    }
-}
-
-@Composable
-fun ControllersScreen(
-    app: ZtApp,
-    onOpen: (String) -> Unit,
-    onAdd: () -> Unit,
-    onLogin: (String) -> Unit,
-    onSettings: () -> Unit,
-) {
-    val data by app.vault.data.collectAsStateWithLifecycle()
-    val controllers = data?.controllers.orEmpty()
-    val scope = rememberCoroutineScope()
-    var removing by remember { mutableStateOf<Controller?>(null) }
-
-    LaunchedEffect(Unit) { app.updater.checkDaily() }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Controller") },
-                actions = {
-                    IconButton(app.lock::lockNow) { Icon(Icons.Default.Lock, contentDescription = "Blocca ora") }
-                    IconButton(onSettings) { Icon(Icons.Default.Settings, contentDescription = "Impostazioni") }
-                },
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                text = { Text("Aggiungi") },
-                icon = { Icon(Icons.Default.Add, contentDescription = "Aggiungi") },
-                onClick = onAdd,
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item { UpdateBanner(app.updater) }
-            if (controllers.isEmpty()) {
-                item { EmptyHint("Nessun controller", "Aggiungi il primo: un controller ZTNET, con le tue credenziali e il codice 2FA, oppure il tuo account ZeroTier Central.") }
-            }
-            items(controllers, key = { it.id }) { c ->
-                var menu by remember { mutableStateOf(false) }
-                Card(
-                    Modifier.fillMaxWidth().clickable { onOpen(c.id) },
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                ) {
-                    Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Mono(c.baseUrl.substringAfter("://"))
-                            Text(
-                                listOfNotNull(
-                                    c.email.ifBlank { c.userName }.ifBlank { null },
-                                    "amministratore".takeIf { c.isAdmin },
-                                    "token API".takeIf { c.usesToken },
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Box {
-                            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Altro per ${c.name}") }
-                            DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem({ Text(if (c.kind == ControllerKind.CENTRAL) "Cambia token" else "Cambia accesso") }, { menu = false; onLogin(c.id) })
-                                DropdownMenuItem({ Text("Esci e rimuovi") }, { menu = false; removing = c })
-                            }
-                        }
-                    }
-                }
-            }
-            item { Spacer(Modifier.height(88.dp)) }
-        }
-    }
-
-    removing?.let { c ->
-        ConfirmDialog(
-            title = "Rimuovere ${c.name}?",
-            text = if (c.usesToken) {
-                val where = if (c.kind == ControllerKind.CENTRAL) "my.zerotier.com" else "ZTNET"
-                "Il token viene cancellato dal telefono, ma resta valido finché non lo elimini da $where. Le reti non vengono toccate."
-            } else {
-                "La sessione viene chiusa e il controller sparisce dall'app. Le reti su ZTNET non vengono toccate."
-            },
-            confirm = "Rimuovi",
-            danger = true,
-            onDismiss = { removing = null },
-            onConfirm = { scope.launch { app.sessions.remove(c.id) } },
-        )
     }
 }
 
@@ -361,21 +221,17 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
 
     LaunchedEffect(askCode) { if (askCode) codeFocus.requestFocus() }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(if (existing == null) "Nuovo controller" else "Accedi a ${existing.name}") },
-                navigationIcon = { BackButton(onBack) },
-            )
-        },
-    ) { padding ->
+    ZtScreen(header = { Header { TitleRow(if (existing == null) "Nuovo controller" else "Accedi a ${existing.name}", onBack, existing?.kind) } }) { bottom ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottom + 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (existing == null) {
-                    Choice("ZTNET", "ZeroTier Central", central) { if (!busy) { central = it; error = null; movedTo = null } }
+                    Segmented(listOf("ZTNET", "ZeroTier Central"), if (central) 1 else 0, Modifier.fillMaxWidth()) {
+                        if (!busy) { central = it == 1; error = null; movedTo = null }
+                    }
                 }
                 if (!central) {
                     OutlinedTextField(
@@ -398,11 +254,13 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
                 if (!central) {
-                    Choice("Email e password", "Token API", ztnetToken) { if (!busy) { ztnetToken = it; error = null; movedTo = null } }
+                    Segmented(listOf("Email e password", "Token API"), if (ztnetToken) 1 else 0, Modifier.fillMaxWidth()) {
+                        if (!busy) { ztnetToken = it == 1; error = null; movedTo = null }
+                    }
                 }
                 if (byToken) {
                     SecretField("Token API", token, { token = it }, showPassword, { showPassword = it }, busy, ::submit)
-                    Text(
+                    Note(
                         if (central) {
                             "Per crearlo: my.zerotier.com, Account, API Access Tokens, Generate New Token. " +
                                 "Vale per la versione Legacy, non per il nuovo Central."
@@ -412,8 +270,6 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
                                 "Con il token ZTNET lascia gestire i membri di tutte le reti e la configurazione di quelle delle " +
                                 "organizzazioni. Per la configurazione delle reti personali serve l'accesso con email e password."
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     OutlinedTextField(
@@ -442,10 +298,11 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
                 movedTo?.let { to ->
                     if (existing == null) TextButton({ url = to; movedTo = null; error = null }) { Text("Usa $to") }
                 }
-                Button(::submit, Modifier.fillMaxWidth(), enabled = !busy) {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(if (byToken) "Collega" else if (askCode) "Verifica e accedi" else "Accedi")
-                }
-                Text(
+                ZtButton(
+                    if (byToken) "Collega" else if (askCode) "Verifica e accedi" else "Accedi",
+                    ::submit, Modifier.fillMaxWidth(), busy = busy, height = 52.dp,
+                )
+                Note(
                     if (central) {
                         "Il token dà accesso a tutto il tuo account ZeroTier. L'app lo conserva cifrato con la tua biometria."
                     } else if (ztnetToken) {
@@ -453,26 +310,11 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
                     } else {
                         "Password e codice non vengono salvati. L'app conserva solo la sessione, cifrata con la tua biometria."
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     }
 }
-
-/** Scelta tra due voci; `second` dice se è selezionata la seconda. */
-@Composable
-private fun Choice(a: String, b: String, second: Boolean, onChange: (Boolean) -> Unit) =
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf(a, b).forEachIndexed { i, label ->
-            SegmentedButton(
-                selected = second == (i == 1),
-                onClick = { onChange(i == 1) },
-                shape = SegmentedButtonDefaults.itemShape(i, 2),
-            ) { Text(label) }
-        }
-    }
 
 @Composable
 private fun SecretField(
@@ -493,7 +335,7 @@ private fun SecretField(
     trailingIcon = {
         IconButton({ onVisible(!visible) }) {
             Icon(
-                if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                 contentDescription = (if (visible) "Nascondi " else "Mostra ") + label.lowercase(),
             )
         }
@@ -502,53 +344,41 @@ private fun SecretField(
     keyboardActions = KeyboardActions(onDone = { onDone() }),
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(app: ZtApp, onBack: () -> Unit) {
     val timeout by app.lock.timeoutSeconds.collectAsStateWithLifecycle()
     val theme by app.theme.choice.collectAsStateWithLifecycle()
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Impostazioni") }, navigationIcon = { BackButton(onBack) }) },
-    ) { padding ->
+    ZtScreen(header = { Header { TitleRow("Impostazioni", onBack) } }) { bottom ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottom + 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Section("Blocca quando l'app va in secondo piano") {
-                AppLock.CHOICES.forEach { (seconds, label) ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { app.lock.setTimeout(seconds) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = timeout == seconds, onClick = { app.lock.setTimeout(seconds) })
-                        Text(label)
+            Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Section("Blocca quando l'app va in secondo piano") {
+                    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppLock.CHOICES.forEach { (seconds, label) -> ChoicePill(label, timeout == seconds) { app.lock.setTimeout(seconds) } }
+                    }
+                    if (timeout == AppLock.NEVER) {
+                        Note(
+                            "L'impronta serve solo quando l'app riparte da zero: dopo un riavvio, un aggiornamento o se Android la chiude " +
+                                "per liberare memoria. Per bloccarla subito c'è il lucchetto nell'elenco dei controller.",
+                        )
                     }
                 }
-                if (timeout == AppLock.NEVER) {
-                    Text(
-                        "L'impronta serve solo quando l'app riparte da zero: dopo un riavvio, un aggiornamento o se Android la chiude per liberare memoria. Per bloccarla subito c'è il lucchetto nell'elenco dei controller.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Section("Tema") {
+                    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeChoice.entries.forEach { choice -> ChoicePill(choice.label, theme == choice) { app.theme.set(choice) } }
+                    }
+                }
+                UpdateSection(app.updater)
+                Section("Informazioni") {
+                    Note(
+                        "Client non ufficiale per ZTNET e ZeroTier Central. Non raccoglie dati: parla solo con i controller " +
+                            "che aggiungi e con GitHub per gli aggiornamenti.",
                     )
+                    Note("Carattere Inter, © The Inter Project Authors, licenza SIL Open Font 1.1.")
                 }
-            }
-            Section("Tema") {
-                ThemeChoice.entries.forEach { choice ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { app.theme.set(choice) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = theme == choice, onClick = { app.theme.set(choice) })
-                        Text(choice.label)
-                    }
-                }
-            }
-            UpdateSection(app.updater)
-            Section("Informazioni") {
-                Text(
-                    "Client non ufficiale per ZTNET e ZeroTier Central. Non raccoglie dati: parla solo con i controller che aggiungi e con GitHub per gli aggiornamenti.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

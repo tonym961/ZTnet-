@@ -3,10 +3,8 @@ package dev.ztnet.mobile.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,16 +21,12 @@ import dev.ztnet.mobile.update.Release
 import dev.ztnet.mobile.update.UpdateState
 import dev.ztnet.mobile.update.Updater
 
-/** Riquadro nell'elenco dei controller: compare solo se c'è qualcosa da fare. */
+/** Se c'è qualcosa da mostrare anche fuori dalle impostazioni. */
+val UpdateState.pending: Boolean
+    get() = this is UpdateState.Available || this is UpdateState.Downloading || this is UpdateState.Installing
+
 @Composable
-fun UpdateBanner(updater: Updater) {
-    val state by updater.state.collectAsStateWithLifecycle()
-    when (state) {
-        is UpdateState.Available, is UpdateState.Downloading, is UpdateState.Installing ->
-            Section("Aggiornamento disponibile") { UpdateProgress(updater, state) }
-        else -> Unit
-    }
-}
+fun UpdateBanner(updater: Updater, state: UpdateState) = Section("Aggiornamento disponibile") { UpdateProgress(updater, state) }
 
 @Composable
 fun UpdateSection(updater: Updater) {
@@ -58,9 +52,10 @@ private fun UpdateProgress(updater: Updater, state: UpdateState) {
             else -> {
                 if (state is UpdateState.UpToDate) Text("Hai già l'ultima versione.")
                 if (state is UpdateState.Failed) Message(state.message, isError = true)
-                OutlinedButton({ updater.check() }, enabled = state !is UpdateState.Checking) {
-                    Text(if (state is UpdateState.Checking) "Controllo in corso" else "Controlla ora")
-                }
+                ZtButton(
+                    if (state is UpdateState.Checking) "Controllo in corso" else "Controlla ora",
+                    { updater.check() }, Modifier.fillMaxWidth(), Look.OUTLINE, enabled = state !is UpdateState.Checking,
+                )
             }
         }
     }
@@ -82,7 +77,7 @@ private fun AvailableRelease(updater: Updater, release: Release, error: String?)
         )
     }
     error?.let { Message(it, isError = true) }
-    Button({ if (updater.canInstall()) updater.install(release) else askPermission = true }) { Text("Aggiorna") }
+    ZtButton("Aggiorna", { if (updater.canInstall()) updater.install(release) else askPermission = true }, Modifier.fillMaxWidth())
 
     if (askPermission) {
         ConfirmDialog(

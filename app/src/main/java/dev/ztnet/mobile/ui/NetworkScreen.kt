@@ -1,43 +1,33 @@
 package dev.ztnet.mobile.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,8 +39,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -192,98 +183,111 @@ private enum class Filter(val label: String, val test: (Member) -> Boolean) {
     OFFLINE("Offline", { it.authorized && !it.link.online }),
 }
 
+private val TABS = listOf("Membri", "Configurazione")
+
 @Composable
 fun NetworkScreen(app: ZtApp, controllerId: String, nwid: String, onLogin: () -> Unit, onBack: () -> Unit) {
     val vm = viewModel<NetworkViewModel>(factory = factoryOf { NetworkViewModel(app.sessions, controllerId, nwid) })
     val state by vm.state.collectAsStateWithLifecycle()
+    val kind = remember(controllerId) { app.sessions.controller(controllerId)?.kind }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Pieghevole aperto o tablet: elenco e dettagli affiancati.
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
 
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.poll() } }
     LaunchedEffect(state.notice) {
         state.notice?.let {
-            vm.noticeShown()
+            // Prima si mostra e poi si toglie: toglierlo subito farebbe ripartire l'effetto e sparire l'avviso.
             snackbar.showSnackbar(it)
+            vm.noticeShown()
         }
     }
     LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
 
     val network = state.network
     val selected = state.members.firstOrNull { it.id == selectedId }
+    val canAdd = network?.canManageMembers == true && tab == 0 && !searching
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(network?.name?.ifBlank { nwid } ?: nwid, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Mono(nwid)
-                    }
-                },
-                navigationIcon = { BackButton(onBack) },
-                actions = {
-                    if (state.working) CircularProgressIndicator(Modifier.padding(12.dp).height(20.dp), strokeWidth = 2.dp)
-                    if (network?.canManageMembers == true) {
-                        IconButton({ adding = true }) { Icon(Icons.Default.Add, contentDescription = "Aggiungi un membro per ID") }
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(tab) {
-                listOf("Membri", "Configurazione").forEachIndexed { i, title ->
-                    Tab(tab == i, { tab = i }, text = { Text(title) }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            state.error?.let {
-                Column(Modifier.padding(16.dp)) {
-                    Message(
-                        it,
-                        action = if (state.expired) "Accedi" else "Riprova",
-                        onAction = { if (state.expired) onLogin() else vm.refresh() },
-                        isError = true,
-                    )
-                }
-            }
-            PullToRefreshBox(state.loading, { vm.refresh() }, Modifier.fillMaxSize()) {
-                if (network == null) {
-                    LazyColumn(Modifier.fillMaxSize()) {}
-                } else if (tab == 1) {
-                    ConfigPane(network, vm)
+    ZtScreen(
+        header = {
+            Header {
+                if (searching) {
+                    SearchField(query, "Nome, ID o indirizzo", { query = it }) { searching = false; query = "" }
                 } else {
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val wide = maxWidth >= 600.dp
-                        Row(Modifier.fillMaxSize()) {
-                            MemberList(
-                                state.members, network, selected?.id.takeIf { wide },
-                                Modifier.weight(1f).fillMaxHeight(),
-                                onSelect = { selectedId = it.id },
-                                onAuthorize = { m -> vm.act("${m.title} autorizzato") { setAuthorized(it, m.id, true) } },
-                            )
-                            if (wide) {
-                                VerticalDivider()
-                                Column(Modifier.weight(1.1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                                    if (selected == null) {
-                                        EmptyHint("Nessun membro selezionato", "Scegline uno dall'elenco per vederne i dettagli.")
-                                    } else {
-                                        MemberPane(selected, network, vm) { selectedId = null }
+                    TitleRow(network?.name?.ifBlank { nwid } ?: nwid, onBack, kind, { Mono(nwid) }) {
+                        if (state.working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        if (wide) Segmented(TABS, tab, Modifier.width(300.dp)) { tab = it }
+                    }
+                    if (!wide) Segmented(TABS, tab, Modifier.fillMaxWidth()) { tab = it }
+                }
+            }
+        },
+        floating = { if (canAdd && !wide) FloatingButton("Aggiungi per ID", Icons.Rounded.Add) { adding = true } },
+        snackbar = { SnackbarHost(snackbar) },
+    ) { bottom ->
+        PullBox(
+            refreshing = state.loading,
+            onRefresh = { vm.refresh() },
+            onSearch = { searching = true }.takeIf { tab == 0 && !searching && state.members.isNotEmpty() },
+            Modifier.imePadding(),
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                state.error?.let {
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                        Message(
+                            it,
+                            action = if (state.expired) "Accedi" else "Riprova",
+                            onAction = { if (state.expired) onLogin() else vm.refresh() },
+                            isError = true,
+                        )
+                    }
+                }
+                when {
+                    network == null -> LazyColumn(Modifier.fillMaxSize()) {}
+                    tab == 1 -> ConfigPane(network, vm, bottom)
+                    else -> Row(Modifier.fillMaxSize()) {
+                        MemberList(
+                            state.members, network, query, selected?.id.takeIf { wide },
+                            Modifier.weight(1f).fillMaxHeight(),
+                            // Sul telefono in fondo resta lo spazio per il tasto che sta sopra l'elenco.
+                            bottom = bottom + if (wide) 16.dp else 88.dp,
+                            onSearch = { searching = true }.takeIf { !searching },
+                            onAdd = { adding = true }.takeIf { wide && canAdd },
+                            onSelect = { selectedId = it.id },
+                            onAuthorize = { m -> vm.act("${m.title} autorizzato") { setAuthorized(it, m.id, true) } },
+                        )
+                        if (wide) {
+                            Box(Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp, end = 16.dp, bottom = bottom + 16.dp)) {
+                                Panel(Modifier.fillMaxHeight(), shape = MaterialTheme.shapes.extraLarge, padding = PaddingValues(0.dp)) {
+                                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
+                                        if (selected == null) {
+                                            EmptyHint("Nessun membro selezionato", "Scegline uno dall'elenco per vederne i dettagli.")
+                                        } else {
+                                            MemberPane(selected, network, vm) { selectedId = null }
+                                        }
                                     }
                                 }
                             }
                         }
-                        if (!wide && selected != null) {
-                            ModalBottomSheet({ selectedId = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-                                Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
-                                    MemberPane(selected, network, vm) { selectedId = null }
-                                }
-                            }
-                        }
                     }
+                }
+            }
+        }
+        if (!wide && tab == 0 && selected != null && network != null) {
+            ModalBottomSheet({ selectedId = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                SheetBars()
+                Box {
+                    Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+                        MemberPane(selected, network, vm) { selectedId = null }
+                    }
+                    // Il pannello copre la schermata: senza questo gli avvisi resterebbero dietro.
+                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                 }
             }
         }
@@ -309,34 +313,31 @@ fun NetworkScreen(app: ZtApp, controllerId: String, nwid: String, onLogin: () ->
 private fun MemberList(
     members: List<Member>,
     network: NetworkDetail,
+    query: String,
     highlighted: String?,
     modifier: Modifier,
+    bottom: Dp,
+    onSearch: (() -> Unit)?,
+    onAdd: (() -> Unit)?,
     onSelect: (Member) -> Unit,
     onAuthorize: (Member) -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     val shown = remember(members, query, filter) { members.filter { filter.test(it) && it.matches(query) } }
 
-    LazyColumn(modifier) {
-        item {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-                OutlinedTextField(
-                    query, { query = it },
-                    Modifier.fillMaxWidth(),
-                    placeholder = { Text("Nome, ID o indirizzo") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Filter.entries.forEach { f ->
-                        FilterChip(filter == f, { filter = f }, label = { Text("${f.label} ${members.count(f.test)}") })
-                    }
-                }
+    LazyColumn(
+        modifier,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (onSearch != null && members.isNotEmpty()) item(key = "hint") { SearchHint(onSearch) }
+        item(key = "filters") {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Filter.entries.forEach { f -> ChoicePill("${f.label} ${members.count(f.test)}", filter == f) { filter = f } }
             }
         }
         if (shown.isEmpty()) {
-            item {
+            item(key = "empty") {
                 EmptyHint(
                     if (members.isEmpty()) "Ancora nessun membro" else "Nessun risultato",
                     if (members.isEmpty()) "I dispositivi che chiedono di entrare nella rete compaiono qui." else "Cambia filtro o testo di ricerca.",
@@ -344,36 +345,45 @@ private fun MemberList(
             }
         }
         items(shown, key = { it.id }) { m ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(if (m.id == highlighted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-                    .clickable { onSelect(m) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                StatusDot(m.link, m.authorized)
-                Column(Modifier.weight(1f)) {
-                    Text(m.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val second = if (m.ips.isEmpty()) m.id else m.ips.joinToString("  ")
-                    if (second != m.title) Mono(second)
-                    Text(
-                        when {
-                            !m.authorized -> "In attesa"
-                            m.link.online -> m.link.label
-                            else -> "Offline, visto ${relativeTime(m.lastSeen)}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (!m.authorized && network.canAuthorize) {
-                    FilledTonalButton({ onAuthorize(m) }) { Text("Autorizza") }
-                }
-            }
-            HorizontalDivider(Modifier.padding(start = 38.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            MemberCard(m, query, m.id == highlighted, { onSelect(m) }, { onAuthorize(m) }.takeIf { !m.authorized && network.canAuthorize })
         }
-        item { Spacer(Modifier.height(32.dp)) }
+        if (onAdd != null) {
+            item(key = "add") { ZtButton("Aggiungi per ID", onAdd, Modifier.fillMaxWidth(), Look.OUTLINE, Icons.Rounded.Add, height = 52.dp) }
+        }
+    }
+}
+
+@Composable
+private fun MemberCard(m: Member, query: String, selected: Boolean, onSelect: () -> Unit, onAuthorize: (() -> Unit)?) = Panel(
+    onClick = onSelect,
+    border = when {
+        selected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        !m.authorized -> BorderStroke(1.dp, zt.warn)
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    },
+    padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MemberMark(m.authorized)
+        Column(Modifier.weight(1f)) {
+            Text(
+                highlighted(m.title, query),
+                style = MaterialTheme.typography.titleMedium,
+                // Di chi è in attesa si deve leggere tutto l'ID: è quello che si controlla prima di autorizzare.
+                maxLines = if (m.authorized) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(m.statusText, style = MaterialTheme.typography.labelMedium, color = m.statusColor)
+        }
+        if (onAuthorize != null) {
+            ZtButton("Autorizza", onAuthorize, height = 44.dp)
+        } else if (m.ips.isNotEmpty()) {
+            // Gli indirizzi IPv6 sono lunghi: qui bastano i primi IPv4, tutti stanno nei dettagli.
+            val short = m.ips.filter { ':' !in it }.take(2)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                short.forEach { IpPill(it) }
+                if (m.ips.size > short.size) Note(if (short.isEmpty()) "IPv6" else "e altri ${m.ips.size - short.size}")
+            }
+        }
     }
 }

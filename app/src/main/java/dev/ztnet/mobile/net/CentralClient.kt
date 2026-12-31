@@ -71,6 +71,7 @@ class CentralClient(
             authorized = o.int("authorizedMemberCount") ?: 0,
             total = o.int("totalMemberCount") ?: 0,
             org = null,
+            subnet = subnetFrom(o["config"].obj()),
         )
     }
 
