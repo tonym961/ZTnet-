@@ -217,6 +217,7 @@ val Link.label: String
         Link.DIRECT_LAN -> "Online, diretto in LAN"
         Link.DIRECT_WAN -> "Online, diretto"
         Link.CONTROLLER -> "Controller"
+        Link.ONLINE -> "Online"
     }
 
 @Composable

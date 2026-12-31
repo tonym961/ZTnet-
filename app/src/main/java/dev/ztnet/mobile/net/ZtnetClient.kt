@@ -37,12 +37,16 @@ sealed class ZtException(message: String) : IOException(message) {
     class TooManyAttempts : ZtException("Troppi tentativi. Aspetta un minuto e riprova.")
     class AccountExpired : ZtException("Account scaduto o disattivato.")
     class SessionExpired : ZtException("Sessione scaduta: accedi di nuovo.")
+    class TokenRejected : ZtException("Token non valido o revocato. Creane uno nuovo su my.zerotier.com.")
     class SetupRequired(message: String) : ZtException(message)
     class Moved(val to: String) : ZtException("Il controller risponde a un altro indirizzo: $to")
     class WrongOrigin : ZtException("Il controller accetta accessi solo dal suo indirizzo ufficiale (NEXTAUTH_URL). Usa quello.")
     class NotZtnet(detail: String) : ZtException("Questo indirizzo non risponde come ZTNET ($detail).")
     class Server(message: String) : ZtException(message)
 }
+
+/** L'accesso salvato non vale più: serve rifarlo. */
+val Throwable.needsLogin: Boolean get() = this is ZtException.SessionExpired || this is ZtException.TokenRejected
 
 fun Throwable.userMessage(): String = when (this) {
     is ZtException -> message.orEmpty()
@@ -67,7 +71,7 @@ class ZtnetClient(
     http: OkHttpClient,
     private val userAgent: String,
     private val onCookies: (Map<String, String>) -> Unit = {},
-) {
+) : ControllerClient {
     private val base: HttpUrl = baseUrl.toHttpUrl()
     private val origin = originOf(base)
     // I redirect non si seguono: porterebbero sessione e password a un altro indirizzo.
@@ -118,31 +122,31 @@ class ZtnetClient(
         }
     }
 
-    suspend fun signOut() {
+    override suspend fun signOut() {
         send(request("api/auth/sign-out").post("{}".toRequestBody(JSON)).build())
     }
 
-    suspend fun me(): Me = Me.from(query("auth.me").obj())
+    override suspend fun me(): Me = Me.from(query("auth.me").obj())
 
     // ---- Lettura ----
 
-    suspend fun organizations(): List<Org> = query("org.getOrgIdbyUserid").arr().map { it.obj() }
+    override suspend fun organizations(): List<Org> = query("org.getOrgIdbyUserid").arr().map { it.obj() }
         .mapNotNull { o -> o.str("id")?.let { Org(it, o.str("orgName").orEmpty()) } }
 
-    suspend fun personalNetworks(): List<NetworkSummary> =
+    override suspend fun personalNetworks(): List<NetworkSummary> =
         query("network.getUserNetworks", buildJsonObject { put("central", false) }).arr()
             .map { it.obj() }
             .filter { it.str("organizationId") == null }
             .map { NetworkSummary.from(it, null) }
 
-    suspend fun organizationNetworks(org: Org): List<NetworkSummary> =
+    override suspend fun organizationNetworks(org: Org): List<NetworkSummary> =
         query("org.getOrgById", buildJsonObject { put("organizationId", org.id) }).obj()["networks"].arr()
             .map { NetworkSummary.from(it.obj(), org) }
 
-    suspend fun network(nwid: String): NetworkDetail =
+    override suspend fun network(nwid: String): NetworkDetail =
         NetworkDetail.from(query("network.getNetworkById", buildJsonObject { put("nwid", nwid) }).obj())
 
-    suspend fun members(nwid: String): List<Member> =
+    override suspend fun members(nwid: String): List<Member> =
         query(
             "network.getNetworkMembers",
             buildJsonObject {
@@ -154,7 +158,7 @@ class ZtnetClient(
 
     // ---- Reti ----
 
-    suspend fun createNetwork(org: Org?, name: String) {
+    override suspend fun createNetwork(org: Org?, name: String) {
         if (org != null) {
             mutate("org.createOrgNetwork", buildJsonObject {
                 put("organizationId", org.id)
@@ -169,25 +173,25 @@ class ZtnetClient(
         }
     }
 
-    suspend fun deleteNetwork(n: NetworkDetail) {
+    override suspend fun deleteNetwork(n: NetworkDetail) {
         mutate("network.deleteNetwork", networkInput(n.nwid, n.organizationId))
     }
 
-    suspend fun setName(n: NetworkDetail, name: String) =
+    override suspend fun setName(n: NetworkDetail, name: String) =
         updateNetwork("networkName", n.nwid, n.organizationId) { put("name", name) }
 
-    suspend fun setDescription(n: NetworkDetail, text: String) =
+    override suspend fun setDescription(n: NetworkDetail, text: String) =
         updateNetwork("networkDescription", n.nwid, n.organizationId) { put("description", text) }
 
-    suspend fun setPrivate(n: NetworkDetail, private: Boolean) =
+    override suspend fun setPrivate(n: NetworkDetail, private: Boolean) =
         updateNetwork("privatePublicNetwork", n.nwid, n.organizationId) { put("private", private) }
 
-    suspend fun setAutoAssignV4(n: NetworkDetail, on: Boolean) =
+    override suspend fun setAutoAssignV4(n: NetworkDetail, on: Boolean) =
         updateNetwork("enableIpv4AutoAssign", n.nwid, n.organizationId) {
             putJsonObject("v4AssignMode") { put("zt", on) }
         }
 
-    suspend fun setRoutes(n: NetworkDetail, routes: List<Route>) =
+    override suspend fun setRoutes(n: NetworkDetail, routes: List<Route>) =
         updateNetwork("managedRoutes", n.nwid, n.organizationId) {
             put("routes", buildJsonArray {
                 routes.forEach { r ->
@@ -199,7 +203,7 @@ class ZtnetClient(
             })
         }
 
-    suspend fun setPools(n: NetworkDetail, pools: List<IpPool>) =
+    override suspend fun setPools(n: NetworkDetail, pools: List<IpPool>) =
         updateNetwork("advancedIpAssignment", n.nwid, n.organizationId) {
             put("ipAssignmentPools", buildJsonArray {
                 pools.forEach { p ->
@@ -211,8 +215,7 @@ class ZtnetClient(
             })
         }
 
-    /** Dominio vuoto = togli il DNS dalla rete. */
-    suspend fun setDns(n: NetworkDetail, domain: String, servers: List<String>) =
+    override suspend fun setDns(n: NetworkDetail, domain: String, servers: List<String>) =
         updateNetwork("dns", n.nwid, n.organizationId) {
             if (domain.isBlank()) {
                 put("clearDns", true)
@@ -226,26 +229,25 @@ class ZtnetClient(
 
     // ---- Membri ----
 
-    suspend fun setAuthorized(n: NetworkDetail, memberId: String, on: Boolean) =
+    override suspend fun setAuthorized(n: NetworkDetail, memberId: String, on: Boolean) =
         updateMember(n, memberId) { put("authorized", on) }
 
-    suspend fun renameMember(n: NetworkDetail, memberId: String, name: String) =
+    override suspend fun renameMember(n: NetworkDetail, memberId: String, name: String) =
         updateMember(n, memberId) { put("name", name) }
 
-    suspend fun setMemberIps(n: NetworkDetail, memberId: String, ips: List<String>) =
+    override suspend fun setMemberIps(n: NetworkDetail, memberId: String, ips: List<String>) =
         updateMember(n, memberId) { putJsonArray("ipAssignments") { ips.forEach { add(it) } } }
 
-    suspend fun setActiveBridge(n: NetworkDetail, memberId: String, on: Boolean) =
+    override suspend fun setActiveBridge(n: NetworkDetail, memberId: String, on: Boolean) =
         updateMember(n, memberId) { put("activeBridge", on) }
 
-    suspend fun setNoAutoAssign(n: NetworkDetail, memberId: String, on: Boolean) =
+    override suspend fun setNoAutoAssign(n: NetworkDetail, memberId: String, on: Boolean) =
         updateMember(n, memberId) { put("noAutoAssignIps", on) }
 
-    suspend fun setMemberDescription(n: NetworkDetail, memberId: String, text: String) =
+    override suspend fun setMemberDescription(n: NetworkDetail, memberId: String, text: String) =
         updateMemberRow(n, memberId) { put("description", text) }
 
-    /** Toglie l'autorizzazione e sposta il membro tra i rimossi (recuperabile). */
-    suspend fun stashMember(n: NetworkDetail, memberId: String) {
+    override suspend fun stashMember(n: NetworkDetail, memberId: String) {
         mutate("networkMember.stash", buildJsonObject {
             put("nwid", n.nwid)
             put("id", memberId)
@@ -253,10 +255,10 @@ class ZtnetClient(
         })
     }
 
-    suspend fun restoreMember(n: NetworkDetail, memberId: String) =
+    override suspend fun restoreMember(n: NetworkDetail, memberId: String) =
         updateMemberRow(n, memberId) { put("deleted", false) }
 
-    suspend fun addMember(n: NetworkDetail, memberId: String) {
+    override suspend fun addMember(n: NetworkDetail, memberId: String) {
         mutate("networkMember.create", memberRowInput(n, memberId))
     }
 

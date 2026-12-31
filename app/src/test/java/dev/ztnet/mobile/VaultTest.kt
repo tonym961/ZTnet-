@@ -2,6 +2,7 @@ package dev.ztnet.mobile
 
 import dev.ztnet.mobile.security.Controller
 import dev.ztnet.mobile.security.Vault
+import dev.ztnet.mobile.security.VaultData
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -56,5 +57,12 @@ class VaultTest {
         val v = Vault(tmp.root).apply { create(wrap()); wipe() }
         assertFalse(v.exists)
         assertEquals(0, tmp.root.listFiles()!!.size)
+    }
+
+    @Test fun `i controller salvati dalla 0 1 0 restano ZTNET`() {
+        val old = """{"controllers":[{"id":"1","name":"casa","baseUrl":"https://zt.example.org","email":"a@example.org","cookies":{"s":"v"},"isAdmin":true}]}"""
+        val c = kotlinx.serialization.json.Json.decodeFromString<VaultData>(old).controllers.single()
+        assertEquals(dev.ztnet.mobile.security.ControllerKind.ZTNET, c.kind)
+        assertEquals(mapOf("s" to "v"), c.cookies)
     }
 }

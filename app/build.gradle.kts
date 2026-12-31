@@ -16,7 +16,7 @@ val signing = Properties().apply {
 
 // Una sola versione da cambiare; il codice numerico ne deriva (0.1.0 = 100).
 // -Pversione=X.Y.Z la sostituisce per provare gli aggiornamenti.
-val appVersion = (findProperty("versione") as String?) ?: "0.1.0"
+val appVersion = (findProperty("versione") as String?) ?: "0.2.0"
 // Repository pubblico da cui l'app si aggiorna: release con etichetta vX.Y.Z e APK allegato.
 val updateRepo = "tonym961/ZTnet-"
 
@@ -54,6 +54,7 @@ android {
             signingConfig = signingConfigs.findByName("release")
             vcsInfo.include = false
             buildConfigField("boolean", "ALLOW_HTTP", "false")
+            buildConfigField("String", "CENTRAL_API", "\"https://api.zerotier.com/api/v1\"")
             buildConfigField("boolean", "SECURE_SCREEN", "true")
             buildConfigField("String", "UPDATE_FEED", "\"https://api.github.com/repos/$updateRepo/releases/latest\"")
         }
@@ -62,6 +63,7 @@ android {
         debug {
             applicationIdSuffix = ".prova"
             buildConfigField("boolean", "ALLOW_HTTP", "true")
+            buildConfigField("String", "CENTRAL_API", "\"http://10.0.2.2:1313/central/api/v1\"")
             buildConfigField("boolean", "SECURE_SCREEN", "false")
             buildConfigField("String", "UPDATE_FEED", "\"http://10.0.2.2:1313/github/releases/latest\"")
             // gradlew assembleDebug -Pridotta : prova con lo stesso codice ridotto da R8

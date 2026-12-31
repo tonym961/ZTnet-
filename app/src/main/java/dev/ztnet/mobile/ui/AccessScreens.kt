@@ -43,6 +43,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -81,12 +84,14 @@ import dev.ztnet.mobile.BuildConfig
 import dev.ztnet.mobile.R
 import dev.ztnet.mobile.ThemeChoice
 import dev.ztnet.mobile.ZtApp
+import dev.ztnet.mobile.net.CentralClient
 import dev.ztnet.mobile.net.ZtException
 import dev.ztnet.mobile.net.ZtnetClient
 import dev.ztnet.mobile.net.userMessage
 import dev.ztnet.mobile.security.Biometric
 import dev.ztnet.mobile.security.BiometricState
 import dev.ztnet.mobile.security.Controller
+import dev.ztnet.mobile.security.ControllerKind
 import dev.ztnet.mobile.security.MasterKey
 import dev.ztnet.mobile.security.MasterKeyLostException
 import kotlinx.coroutines.CancellationException
@@ -235,7 +240,7 @@ fun ControllersScreen(
         ) {
             item { UpdateBanner(app.updater) }
             if (controllers.isEmpty()) {
-                item { EmptyHint("Nessun controller", "Aggiungi il primo: servono l'indirizzo di ZTNET, le tue credenziali e il codice 2FA.") }
+                item { EmptyHint("Nessun controller", "Aggiungi il primo: un controller ZTNET, con le tue credenziali e il codice 2FA, oppure il tuo account ZeroTier Central.") }
             }
             items(controllers, key = { it.id }) { c ->
                 var menu by remember { mutableStateOf(false) }
@@ -249,7 +254,11 @@ fun ControllersScreen(
                             Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Mono(c.baseUrl.substringAfter("://"))
                             Text(
-                                c.email + if (c.isAdmin) " · amministratore" else "",
+                                listOfNotNull(
+                                    c.email.ifBlank { c.userName }.ifBlank { null },
+                                    "amministratore".takeIf { c.isAdmin },
+                                    "token".takeIf { c.kind == ControllerKind.CENTRAL },
+                                ).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -259,7 +268,7 @@ fun ControllersScreen(
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Altro per ${c.name}") }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem({ Text("Accedi di nuovo") }, { menu = false; onLogin(c.id) })
+                                DropdownMenuItem({ Text(if (c.kind == ControllerKind.CENTRAL) "Cambia token" else "Accedi di nuovo") }, { menu = false; onLogin(c.id) })
                                 DropdownMenuItem({ Text("Esci e rimuovi") }, { menu = false; removing = c })
                             }
                         }
@@ -273,7 +282,11 @@ fun ControllersScreen(
     removing?.let { c ->
         ConfirmDialog(
             title = "Rimuovere ${c.name}?",
-            text = "La sessione viene chiusa e il controller sparisce dall'app. Le reti su ZTNET non vengono toccate.",
+            text = if (c.kind == ControllerKind.CENTRAL) {
+                "Il token viene cancellato dal telefono, ma resta valido finché non lo elimini da my.zerotier.com. Le reti non vengono toccate."
+            } else {
+                "La sessione viene chiusa e il controller sparisce dall'app. Le reti su ZTNET non vengono toccate."
+            },
             confirm = "Rimuovi",
             danger = true,
             onDismiss = { removing = null },
@@ -285,10 +298,12 @@ fun ControllersScreen(
 @Composable
 fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
     val existing = remember(controllerId) { controllerId?.let(app.sessions::controller) }
+    var central by rememberSaveable { mutableStateOf(existing?.kind == ControllerKind.CENTRAL) }
     var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
     var url by rememberSaveable { mutableStateOf(existing?.baseUrl.orEmpty()) }
     var email by rememberSaveable { mutableStateOf(existing?.email.orEmpty()) }
-    // Password e codice non finiscono nello stato salvato dal sistema.
+    // Password, codice e token non finiscono nello stato salvato dal sistema.
+    var token by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var askCode by remember { mutableStateOf(false) }
@@ -303,8 +318,10 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
     // focus sul tasto Indietro, che riceverebbe il rilascio di Invio da tastiera fisica.
     fun submit() {
         if (busy) return
-        val base = ZtnetClient.normalizeUrl(url, BuildConfig.ALLOW_HTTP)
+        val base = if (central) CentralClient.WEB else ZtnetClient.normalizeUrl(url, BuildConfig.ALLOW_HTTP)
+        val key = token.trim()
         error = when {
+            central -> if (CentralClient.isToken(key)) null else "Incolla il token creato su my.zerotier.com, senza spazi."
             base == null -> "Indirizzo non valido: serve un indirizzo https, per esempio https://ztnet.esempio.it"
             email.isBlank() || password.isEmpty() -> "Inserisci email e password."
             askCode && code.length != 6 -> "Il codice 2FA ha 6 cifre."
@@ -315,8 +332,13 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
         busy = true
         scope.launch {
             try {
-                app.sessions.login(controllerId, name.trim(), base, email.trim(), password, code.takeIf { askCode })
+                if (central) {
+                    app.sessions.loginCentral(controllerId, name.trim(), key)
+                } else {
+                    app.sessions.login(controllerId, name.trim(), base, email.trim(), password, code.takeIf { askCode })
+                }
                 password = ""
+                token = ""
                 onBack()
             } catch (e: CancellationException) {
                 throw e
@@ -347,16 +369,29 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    url, { url = it },
-                    Modifier.fillMaxWidth(),
-                    enabled = existing == null,
-                    readOnly = busy,
-                    label = { Text("Indirizzo di ZTNET") },
-                    placeholder = { Text("https://ztnet.esempio.it") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                )
+                if (existing == null) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf("ZTNET", "ZeroTier Central").forEachIndexed { i, label ->
+                            SegmentedButton(
+                                selected = central == (i == 1),
+                                onClick = { if (!busy) { central = i == 1; error = null; movedTo = null } },
+                                shape = SegmentedButtonDefaults.itemShape(i, 2),
+                            ) { Text(label) }
+                        }
+                    }
+                }
+                if (!central) {
+                    OutlinedTextField(
+                        url, { url = it },
+                        Modifier.fillMaxWidth(),
+                        enabled = existing == null,
+                        readOnly = busy,
+                        label = { Text("Indirizzo di ZTNET") },
+                        placeholder = { Text("https://ztnet.esempio.it") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                    )
+                }
                 OutlinedTextField(
                     name, { name = it },
                     Modifier.fillMaxWidth(),
@@ -365,33 +400,26 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
-                OutlinedTextField(
-                    email, { email = it },
-                    Modifier.fillMaxWidth(),
-                    readOnly = busy,
-                    label = { Text("Email") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                )
-                OutlinedTextField(
-                    password, { password = it },
-                    Modifier.fillMaxWidth(),
-                    readOnly = busy,
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton({ showPassword = !showPassword }) {
-                            Icon(
-                                if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (showPassword) "Nascondi password" else "Mostra password",
-                            )
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                )
-                if (askCode) {
+                if (central) {
+                    SecretField("Token API", token, { token = it }, showPassword, { showPassword = it }, busy, ::submit)
+                    Text(
+                        "Per crearlo: my.zerotier.com, Account, API Access Tokens, Generate New Token. " +
+                            "Vale per la versione Legacy, non per il nuovo Central.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    OutlinedTextField(
+                        email, { email = it },
+                        Modifier.fillMaxWidth(),
+                        readOnly = busy,
+                        label = { Text("Email") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                    )
+                    SecretField("Password", password, { password = it }, showPassword, { showPassword = it }, busy, ::submit)
+                }
+                if (askCode && !central) {
                     OutlinedTextField(
                         code, { v -> code = v.filter(Char::isDigit).take(6); error = null },
                         Modifier.fillMaxWidth().focusRequester(codeFocus),
@@ -408,10 +436,14 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
                     if (existing == null) TextButton({ url = to; movedTo = null; error = null }) { Text("Usa $to") }
                 }
                 Button(::submit, Modifier.fillMaxWidth(), enabled = !busy) {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(if (askCode) "Verifica e accedi" else "Accedi")
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(if (central) "Collega" else if (askCode) "Verifica e accedi" else "Accedi")
                 }
                 Text(
-                    "Password e codice non vengono salvati. L'app conserva solo la sessione, cifrata con la tua biometria.",
+                    if (central) {
+                        "Il token dà accesso a tutto il tuo account ZeroTier. L'app lo conserva cifrato con la tua biometria."
+                    } else {
+                        "Password e codice non vengono salvati. L'app conserva solo la sessione, cifrata con la tua biometria."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -419,6 +451,34 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun SecretField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    visible: Boolean,
+    onVisible: (Boolean) -> Unit,
+    readOnly: Boolean,
+    onDone: () -> Unit,
+) = OutlinedTextField(
+    value, onChange,
+    Modifier.fillMaxWidth(),
+    readOnly = readOnly,
+    label = { Text(label) },
+    singleLine = true,
+    visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+    trailingIcon = {
+        IconButton({ onVisible(!visible) }) {
+            Icon(
+                if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                contentDescription = (if (visible) "Nascondi " else "Mostra ") + label.lowercase(),
+            )
+        }
+    },
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+    keyboardActions = KeyboardActions(onDone = { onDone() }),
+)
 
 @Composable
 fun SettingsScreen(app: ZtApp, onBack: () -> Unit) {
@@ -456,7 +516,7 @@ fun SettingsScreen(app: ZtApp, onBack: () -> Unit) {
             UpdateSection(app.updater)
             Section("Informazioni") {
                 Text(
-                    "Client non ufficiale per ZTNET. Non raccoglie dati: parla solo con i controller che aggiungi e con GitHub per gli aggiornamenti.",
+                    "Client non ufficiale per ZTNET e ZeroTier Central. Non raccoglie dati: parla solo con i controller che aggiungi e con GitHub per gli aggiornamenti.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

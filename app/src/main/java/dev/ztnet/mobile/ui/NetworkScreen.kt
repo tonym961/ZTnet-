@@ -61,11 +61,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.ztnet.mobile.ZtApp
 import dev.ztnet.mobile.data.Sessions
+import dev.ztnet.mobile.net.ControllerClient
 import dev.ztnet.mobile.net.Member
 import dev.ztnet.mobile.net.NetMath
 import dev.ztnet.mobile.net.NetworkDetail
-import dev.ztnet.mobile.net.ZtException
-import dev.ztnet.mobile.net.ZtnetClient
+import dev.ztnet.mobile.net.needsLogin
 import dev.ztnet.mobile.net.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -111,7 +111,7 @@ class NetworkViewModel(
         }
     }
 
-    fun act(done: String, block: suspend ZtnetClient.(NetworkDetail) -> Unit) {
+    fun act(done: String, block: suspend ControllerClient.(NetworkDetail) -> Unit) {
         val network = _state.value.network ?: return
         viewModelScope.launch {
             mutex.withLock {
@@ -123,7 +123,7 @@ class NetworkViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _state.update { it.copy(notice = e.userMessage(), expired = e is ZtException.SessionExpired) }
+                    _state.update { it.copy(notice = e.userMessage(), expired = e.needsLogin) }
                 } finally {
                     _state.update { it.copy(working = false) }
                 }
@@ -159,8 +159,10 @@ class NetworkViewModel(
             val client = sessions.client(controllerId)
             coroutineScope {
                 val members = async { client.members(nwid) }
-                val network = client.network(nwid)
-                val sorted = members.await().sortedWith(
+                val detail = client.network(nwid)
+                val (removed, present) = members.await().partition { it.removed }
+                val network = detail.copy(removedMembers = detail.removedMembers + removed)
+                val sorted = present.sortedWith(
                     compareBy<Member>({ it.authorized }, { !it.link.online }, { it.title.lowercase() }),
                 )
                 _state.update { it.copy(network = network, members = sorted, error = null, expired = false) }
@@ -168,7 +170,7 @@ class NetworkViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(error = e.userMessage(), expired = e is ZtException.SessionExpired) }
+            _state.update { it.copy(error = e.userMessage(), expired = e.needsLogin) }
         } finally {
             _state.update { it.copy(loading = false) }
         }

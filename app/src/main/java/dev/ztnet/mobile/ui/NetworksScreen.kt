@@ -46,7 +46,7 @@ import dev.ztnet.mobile.ZtApp
 import dev.ztnet.mobile.data.Sessions
 import dev.ztnet.mobile.net.NetworkSummary
 import dev.ztnet.mobile.net.Org
-import dev.ztnet.mobile.net.ZtException
+import dev.ztnet.mobile.net.needsLogin
 import dev.ztnet.mobile.net.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -105,7 +105,7 @@ class NetworksViewModel(private val sessions: Sessions, private val controllerId
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        _state.update { it.copy(error = e.userMessage(), expired = e is ZtException.SessionExpired) }
+        _state.update { it.copy(error = e.userMessage(), expired = e.needsLogin) }
         false
     } finally {
         _state.update { it.copy(loading = false) }
@@ -157,17 +157,20 @@ fun NetworksScreen(app: ZtApp, controllerId: String, onOpen: (String) -> Unit, o
                 }
                 if (state.loaded && state.networks.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        EmptyHint("Nessuna rete", "Su questo controller non hai ancora reti personali o di organizzazione.")
+                        EmptyHint("Nessuna rete", "Su questo controller non hai ancora reti.")
                     }
                 }
                 state.networks.groupBy { it.org }.forEach { (org, networks) ->
-                    item(key = "h-${org?.id}", span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            org?.name ?: "Personali",
-                            Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                    // Senza organizzazioni non c'è niente da distinguere.
+                    if (state.orgs.isNotEmpty()) {
+                        item(key = "h-${org?.id}", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                org?.name ?: "Personali",
+                                Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                     items(networks, key = { it.nwid }) { NetworkCard(it) { onOpen(it.nwid) } }
                 }
@@ -212,7 +215,7 @@ private fun CreateNetworkDialog(orgs: List<Org>, onDismiss: () -> Unit, onCreate
     var org by remember { mutableStateOf<Org?>(null) }
     ConfirmDialog(
         title = "Nuova rete",
-        text = "ZTNET crea la rete con un intervallo IPv4 libero. Il resto si cambia dalla configurazione.",
+        text = "La rete nasce privata, con un intervallo IPv4 libero. Il resto si cambia dalla configurazione.",
         confirm = "Crea",
         onDismiss = onDismiss,
         onConfirm = { onCreate(org, name.trim()) },

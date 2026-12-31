@@ -5,7 +5,8 @@
 //   node tools/mock-ztnet.mjs            avvia su 127.0.0.1:1313
 //   PORT=1314 SUFFIX=-due node tools/mock-ztnet.mjs   secondo controller
 //   node tools/mock-ztnet.mjs code       stampa il codice 2FA corrente
-//   curl -X POST localhost:1313/__expire fa scadere le sessioni
+//   curl -X POST localhost:1313/__expire fa scadere le sessioni e revoca il token di Central
+// Sotto /central/api/v1 imita ZeroTier Central Legacy: il token è "token-di-prova".
 //   curl -X POST "localhost:1313/__update?v=0.1.1"  pubblica tools/update.apk come release finta
 import http from "node:http";
 import crypto from "node:crypto";
@@ -132,6 +133,71 @@ const procedures = {
 	"networkMember.create": ({ nwid, id }) => { find(nwid).members.push(member(id, null, false, [], 0)); return {}; },
 };
 
+// ---- ZeroTier Central Legacy ----
+const CENTRAL_USER = { id: "utente-1", displayName: "Utente Prova", email: USER.email };
+let centralToken = "token-di-prova";
+const centralMember = (nodeId, name, authorized, ips, minutes, extra = {}) => ({
+	nodeId, name, description: "", hidden: false, lastSeen: minutes == null ? 0 : Date.now() - minutes * 60000,
+	physicalAddress: "198.51.100.9", clientVersion: "1.14.2",
+	config: { id: nodeId, authorized, ipAssignments: ips, activeBridge: false, noAutoAssignIps: false, creationTime: Date.now() - 9e9, vMajor: 1, vMinor: 14, vRev: 2 }, ...extra,
+});
+const centralNetwork = (id, name, ownerId, members, permissions = {}) => ({
+	id, description: "", ownerId, permissions, rulesSource: "accept;", members,
+	config: {
+		id, name, private: true, mtu: 2800, dns: { domain: "", servers: null }, v4AssignMode: { zt: true },
+		routes: [{ target: "10.55.1.0/24", via: null }], ipAssignmentPools: [{ ipRangeStart: "10.55.1.1", ipRangeEnd: "10.55.1.254" }],
+	},
+});
+let centralNetworks = [
+	centralNetwork("8056c2e21c000001", "famiglia", CENTRAL_USER.id, [
+		centralMember("1a2b3c4d5e", "tablet", true, ["10.55.1.10"], 1),
+		centralMember("2b3c4d5e6f", "stampante", true, ["10.55.1.11"], 300),
+		centralMember("3c4d5e6f7a", "", false, [], 2),
+		centralMember("4d5e6f7a8b", "vecchio-telefono", false, [], null, { hidden: true }),
+	]),
+	centralNetwork("8056c2e21c000002", "condivisa", "altro-utente", [centralMember("1a2b3c4d5e", "tablet", true, ["10.55.2.10"], 1)],
+		{ [CENTRAL_USER.id]: { r: true, a: true, m: false, d: false } }),
+];
+const centralView = ({ members, ...n }) => ({
+	...n, totalMemberCount: members.length, authorizedMemberCount: members.filter((m) => m.config.authorized).length,
+});
+function central(method, path, token, body) {
+	const known = token === `token ${centralToken}`;
+	if (path === "/status") return [200, { id: "central_status", clock: Date.now(), user: known ? CENTRAL_USER : null }];
+	if (!known) return [403, null];
+	const merge = (target, change) => { target.config = { ...target.config, ...change.config }; Object.assign(target, { ...change, config: target.config }); };
+	const [, nwid, , id] = path.slice(1).split("/");
+	if (!nwid) {
+		if (method === "GET") return [200, centralNetworks.map(centralView)];
+		const n = centralNetwork(`8056c2e21c0000${nextId++}`, "rete_nuova", CENTRAL_USER.id, []);
+		merge(n, body);
+		centralNetworks.push(n);
+		return [200, centralView(n)];
+	}
+	const n = centralNetworks.find((x) => x.id === nwid);
+	if (!n) return [404, null];
+	const may = n.ownerId === CENTRAL_USER.id ? { a: true, m: true, d: true } : n.permissions[CENTRAL_USER.id];
+	if (path.endsWith("/member")) return [200, n.members.map((m) => ({ ...m, networkId: nwid, clock: Date.now() }))];
+	if (id) {
+		let m = n.members.find((x) => x.nodeId === id);
+		if (method !== "POST") return [404, null];
+		if (!may.a || (!may.m && Object.keys(body.config || {}).some((k) => k !== "authorized"))) return [403, null];
+		if (!m) n.members.push((m = centralMember(id, "", false, [], null)));
+		merge(m, body);
+		if (body.config?.authorized && !m.config.ipAssignments.length) m.config.ipAssignments = [`10.55.1.${60 + (nextId++ % 100)}`];
+		return [200, m];
+	}
+	if (method === "GET") return [200, centralView(n)];
+	if (method === "DELETE") {
+		if (!may.d) return [403, null];
+		centralNetworks = centralNetworks.filter((x) => x !== n);
+		return [200, null];
+	}
+	if (!may.m) return [403, null];
+	merge(n, body);
+	return [200, centralView(n)];
+}
+
 http.createServer(async (req, res) => {
 	const url = new URL(req.url, ORIGIN);
 	let body = "";
@@ -142,7 +208,11 @@ http.createServer(async (req, res) => {
 		// Nel registro mai corpo o header: conterrebbero credenziali.
 		console.log(`${status} ${req.method} ${url.pathname}`);
 	};
-	if (url.pathname === "/__expire") { sessions = new Set(); return send(200, {}); }
+	if (url.pathname === "/__expire") { sessions = new Set(); centralToken = null; return send(200, {}); }
+	if (url.pathname.startsWith("/central/api/v1/")) {
+		const [status, data] = central(req.method, url.pathname.slice("/central/api/v1".length), req.headers.authorization, body ? JSON.parse(body) : {});
+		return send(status, data ?? (status === 403 ? "forbidden" : null));
+	}
 
 	// Release finta, con la forma di api.github.com.
 	if (url.pathname === "/__update") { update = url.searchParams.get("v"); return send(200, {}); }

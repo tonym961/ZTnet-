@@ -156,7 +156,7 @@ fun MemberPane(m: Member, network: NetworkDetail, vm: NetworkViewModel, onRemove
 
         Section("Stato") {
             InfoLine("Connessione", m.link.label)
-            InfoLine("Ultimo contatto", if (m.link.online) "adesso" else relativeTime(m.lastSeen))
+            InfoLine("Ultimo contatto", if (m.link.online && m.link != Link.ONLINE) "adesso" else relativeTime(m.lastSeen))
             InfoLine("Indirizzo fisico", m.physicalAddress.ifBlank { "sconosciuto" })
             InfoLine("Versione client", m.version.ifBlank { "sconosciuta" })
         }

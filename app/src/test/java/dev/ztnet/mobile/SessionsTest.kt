@@ -1,7 +1,9 @@
 package dev.ztnet.mobile
 
 import dev.ztnet.mobile.data.Sessions
+import dev.ztnet.mobile.net.ZtException
 import dev.ztnet.mobile.security.Controller
+import dev.ztnet.mobile.security.ControllerKind
 import dev.ztnet.mobile.security.Vault
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -9,6 +11,8 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -25,11 +29,38 @@ class SessionsTest {
         id, id, "http://${server.hostName}:${server.port}", "a@example.org", mapOf("better-auth.session_token" to "gettone-$id"),
     )
 
-    @Test fun `ogni sblocco rinnova tutti i controller, ciascuno con la sua sessione`() = runBlocking {
+    private fun vault(): Vault {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        val vault = Vault(tmp.root).apply { create(Cipher.getInstance(Vault.AES_GCM).apply { init(Cipher.ENCRYPT_MODE, key) }) }
+        return Vault(tmp.root).apply { create(Cipher.getInstance(Vault.AES_GCM).apply { init(Cipher.ENCRYPT_MODE, key) }) }
+    }
+
+    private fun sessions(vault: Vault) = Sessions(vault, "Mozilla/5.0 (Linux; Android 16; Telefono) ZTnet/test", "http://${casa.hostName}:${casa.port}/api/v1")
+
+    @Test fun `il token di Central si salva solo se ha un utente, e non si rinnova`() = runBlocking {
+        val vault = vault()
+        val sessions = sessions(vault)
+        casa.enqueue(MockResponse().setBody("""{"id":"central_status","user":null}"""))
+        assertThrows(ZtException.TokenRejected::class.java) { runBlocking { sessions.loginCentral(null, "", "sbagliato") } }
+        assertTrue(vault.data.value!!.controllers.isEmpty())
+
+        casa.enqueue(MockResponse().setBody("""{"id":"central_status","user":{"id":"u1","displayName":"Prova","email":"a@example.org"}}"""))
+        val id = sessions.loginCentral(null, "", "giusto")
+        casa.takeRequest()
+        val request = casa.takeRequest()
+        assertEquals("token giusto", request.getHeader("Authorization"))
+        assertEquals("il modello del telefono non si manda", "ZTnet/test", request.getHeader("User-Agent"))
+        val saved = sessions.controller(id)!!
+        assertEquals(ControllerKind.CENTRAL, saved.kind)
+        assertEquals("ZeroTier Central", saved.name)
+
+        sessions.renewAll()
+        assertEquals(2, casa.requestCount)
+    }
+
+    @Test fun `ogni sblocco rinnova tutti i controller, ciascuno con la sua sessione`() = runBlocking {
+        val vault = vault()
         vault.update { it.copy(controllers = listOf(controller("casa", casa), controller("ufficio", ufficio))) }
-        val sessions = Sessions(vault, "ZTnet/test")
+        val sessions = sessions(vault)
         val now = 1_800_000_000_000L
 
         // Un controller guasto non impedisce il rinnovo dell'altro.

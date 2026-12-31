@@ -1,11 +1,13 @@
 # ZTnet!
 
-App Android nativa per gestire i propri controller [ZTNET](https://github.com/sinamics/ztnet).
+App Android nativa per gestire i propri controller [ZTNET](https://github.com/sinamics/ztnet)
+e le reti di ZeroTier Central Legacy (my.zerotier.com).
 Client non ufficiale, non collegato al progetto ZTNET né a ZeroTier.
 
 ## Cosa fa
 
 - Più controller nella stessa app, con email, password e codice 2FA di ZTNET.
+- ZeroTier Central Legacy con il token API dell'account. Il nuovo Central non è supportato.
 - Si apre solo con impronta o volto; si blocca da sola quando va in secondo piano.
 - Reti personali e di organizzazione: crea, rinomina, elimina.
 - Membri: autorizza, rinomina, assegna indirizzi IP, rimuove e ripristina.
@@ -21,7 +23,8 @@ raggiungibile in https. Provata sulle risposte di ZTNET 0.8.8 e 0.8.11.
 1. Scaricare l'APK dall'ultima [release](https://github.com/tonym961/ZTnet-/releases/latest)
    e aprirlo sul telefono, consentendo l'installazione da quella fonte.
 2. Aprire l'app e attivare la protezione con impronta o volto.
-3. Aggiungere un controller con il suo indirizzo https, lo stesso che si usa nel browser.
+3. Aggiungere un controller ZTNET con il suo indirizzo https, lo stesso che si usa nel browser,
+   oppure ZeroTier Central con un token creato in Account, API Access Tokens.
 
 Gli APK ufficiali sono firmati con il certificato che ha questa impronta SHA-256:
 
@@ -32,6 +35,7 @@ Gli APK ufficiali sono firmati con il certificato che ha questa impronta SHA-256
 ## Sicurezza
 
 - Password e codici non vengono salvati: resta solo la sessione di ZTNET.
+- Il token di ZeroTier Central dà accesso a tutto l'account: si conserva cifrato come le sessioni.
 - Le sessioni sono cifrate (AES-256-GCM) con una chiave dell'Android Keystore che si usa
   solo dopo la biometria. Se cambiano le impronte registrate, le sessioni si cancellano.
 - Solo https, nessun reindirizzamento verso altri indirizzi, nessun backup nel cloud,

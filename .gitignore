@@ -12,3 +12,4 @@ keystore.properties
 
 # APK di prova e di rilascio: si allegano alle release
 *.apk
+dist/

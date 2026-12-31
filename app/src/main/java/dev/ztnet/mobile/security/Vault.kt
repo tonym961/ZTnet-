@@ -13,7 +13,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** Un controller ZTNET. I cookie sono la sessione: password e codici 2FA non si salvano mai. */
+@Serializable
+enum class ControllerKind { ZTNET, CENTRAL }
+
+/**
+ * Un controller. Per ZTNET i cookie sono la sessione: password e codici 2FA non si salvano
+ * mai. Per ZeroTier Central c'è solo il token dell'account.
+ */
 @Serializable
 data class Controller(
     val id: String,
@@ -23,6 +29,8 @@ data class Controller(
     val cookies: Map<String, String> = emptyMap(),
     val userName: String = "",
     val isAdmin: Boolean = false,
+    val kind: ControllerKind = ControllerKind.ZTNET,
+    val token: String = "",
 )
 
 @Serializable

@@ -34,7 +34,7 @@ class ZtApp : Application() {
         vault = Vault(File(noBackupFilesDir, "vault"))
         // Forma da browser mobile: ZTNET la usa per riconoscere il dispositivo.
         val agent = "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL}) ZTnet/${BuildConfig.VERSION_NAME}"
-        sessions = Sessions(vault, agent.filter { it.code in 32..126 })
+        sessions = Sessions(vault, agent.filter { it.code in 32..126 }, BuildConfig.CENTRAL_API)
         lock = AppLock(this, vault, sessions)
         theme = ThemeSetting(this)
         updater = Updater(this)

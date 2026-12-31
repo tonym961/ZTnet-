@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 
 // Le risposte di ZTNET mescolano righe del database e oggetti grezzi del controller:
 // campi assenti, null o di tipo diverso (dns vuoto arriva come []) sono normali.
@@ -23,6 +24,7 @@ internal fun JsonObject.bool(key: String): Boolean = (this[key] as? JsonPrimitiv
  *  il comando resta visibile e decide il server, che i ruoli li controlla sempre. */
 internal fun JsonObject.allowed(key: String): Boolean = if (key in this) bool(key) else true
 internal fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+internal fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
 internal fun JsonObject.strings(key: String): List<String> =
     this[key].arr().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
@@ -77,6 +79,16 @@ data class Route(val id: String?, val target: String, val via: String?, val note
 
 data class IpPool(val start: String, val end: String)
 
+// Rotte e intervalli hanno la stessa forma in ZTNET e in ZeroTier Central.
+internal fun routesFrom(config: JsonObject): List<Route> = config["routes"].arr().map { it.obj() }.mapNotNull { r ->
+    r.str("target")?.let { Route(r.str("id"), it, r.str("via")?.ifBlank { null }, r.str("notes").orEmpty()) }
+}
+
+internal fun poolsFrom(config: JsonObject): List<IpPool> = config["ipAssignmentPools"].arr().map { it.obj() }.mapNotNull { p ->
+    val start = p.str("ipRangeStart") ?: return@mapNotNull null
+    IpPool(start, p.str("ipRangeEnd") ?: return@mapNotNull null)
+}
+
 data class NetworkDetail(
     val nwid: String,
     val name: String,
@@ -108,13 +120,8 @@ data class NetworkDetail(
                 organizationId = n.str("organizationId"),
                 isPrivate = n.bool("private"),
                 autoAssignV4 = n["v4AssignMode"].obj().bool("zt"),
-                routes = n["routes"].arr().map { it.obj() }.mapNotNull { r ->
-                    r.str("target")?.let { Route(r.str("id"), it, r.str("via")?.ifBlank { null }, r.str("notes").orEmpty()) }
-                },
-                pools = n["ipAssignmentPools"].arr().map { it.obj() }.mapNotNull { p ->
-                    val start = p.str("ipRangeStart") ?: return@mapNotNull null
-                    IpPool(start, p.str("ipRangeEnd") ?: return@mapNotNull null)
-                },
+                routes = routesFrom(n),
+                pools = poolsFrom(n),
                 dnsDomain = dns.str("domain").orEmpty(),
                 dnsServers = dns.strings("servers"),
                 mtu = n.int("mtu"),
@@ -130,13 +137,14 @@ data class NetworkDetail(
     }
 }
 
-/** Stessi valori di `ConnectionStatus` in ZTNET. */
+/** Stessi valori di `ConnectionStatus` in ZTNET. ZeroTier Central dice solo se il membro è in linea. */
 enum class Link(val code: Int, val online: Boolean) {
     OFFLINE(0, false),
     RELAYED(1, true),
     DIRECT_LAN(2, true),
     DIRECT_WAN(3, true),
-    CONTROLLER(4, true);
+    CONTROLLER(4, true),
+    ONLINE(-1, true);
 
     companion object {
         fun of(code: Int?) = entries.firstOrNull { it.code == code } ?: OFFLINE
@@ -156,6 +164,8 @@ data class Member(
     val version: String,
     val activeBridge: Boolean,
     val noAutoAssignIps: Boolean,
+    /** Solo Central: i rimossi arrivano nello stesso elenco degli altri. */
+    val removed: Boolean = false,
 ) {
     val title: String get() = name.ifBlank { id }
 
