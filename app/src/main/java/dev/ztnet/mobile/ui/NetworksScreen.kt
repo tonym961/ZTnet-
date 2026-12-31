@@ -194,7 +194,11 @@ private fun NetworkCard(n: NetworkSummary, onClick: () -> Unit) {
                 Text(n.name.ifBlank { n.nwid }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Mono(n.nwid)
                 Text(
-                    if (n.authorized == 1) "1 membro autorizzato" else "${n.authorized} membri autorizzati",
+                    when {
+                        n.authorized == null -> if (n.total == 1) "1 membro" else "${n.total} membri"
+                        n.authorized == 1 -> "1 membro autorizzato"
+                        else -> "${n.authorized} membri autorizzati"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

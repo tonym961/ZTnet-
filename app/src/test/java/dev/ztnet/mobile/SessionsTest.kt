@@ -57,6 +57,34 @@ class SessionsTest {
         assertEquals(2, casa.requestCount)
     }
 
+    @Test fun `passare al token API chiude la sessione vecchia e non rinnova più niente`() = runBlocking {
+        val vault = vault()
+        vault.update { it.copy(controllers = listOf(controller("casa", casa))) }
+        val sessions = sessions(vault)
+        val url = "http://${casa.hostName}:${casa.port}"
+
+        // Un token rifiutato lascia tutto com'era.
+        casa.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"Invalid token"}"""))
+        assertThrows(ZtException.TokenRejected::class.java) { runBlocking { sessions.loginToken("casa", "casa", url, "sbagliato") } }
+        assertEquals("gettone-casa", sessions.controller("casa")!!.cookies.values.single())
+        casa.takeRequest()
+
+        repeat(3) { casa.enqueue(MockResponse().setBody("[]")) }
+        sessions.loginToken("casa", "casa", url, "giusto")
+        assertEquals("giusto", casa.takeRequest().getHeader("x-ztnet-auth"))
+        casa.takeRequest()
+        val out = casa.takeRequest()
+        assertEquals("/api/auth/sign-out", out.path)
+        assertEquals("better-auth.session_token=gettone-casa", out.getHeader("Cookie"))
+        val saved = sessions.controller("casa")!!
+        assertEquals("giusto", saved.token)
+        assertTrue(saved.cookies.isEmpty())
+        assertEquals("a@example.org", saved.email)
+
+        sessions.renewAll()
+        assertEquals(4, casa.requestCount)
+    }
+
     @Test fun `ogni sblocco rinnova tutti i controller, ciascuno con la sua sessione`() = runBlocking {
         val vault = vault()
         vault.update { it.copy(controllers = listOf(controller("casa", casa), controller("ufficio", ufficio))) }

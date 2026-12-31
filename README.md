@@ -6,7 +6,8 @@ Client non ufficiale, non collegato al progetto ZTNET né a ZeroTier.
 
 ## Cosa fa
 
-- Più controller nella stessa app, con email, password e codice 2FA di ZTNET.
+- Più controller nella stessa app, con email, password e codice 2FA di ZTNET oppure con un
+  token API, che può non scadere mai.
 - ZeroTier Central Legacy con il token API dell'account. Il nuovo Central non è supportato.
 - Si apre solo con impronta o volto; si blocca da sola quando va in secondo piano.
 - Reti personali e di organizzazione: crea, rinomina, elimina.
@@ -17,6 +18,15 @@ Client non ufficiale, non collegato al progetto ZTNET né a ZeroTier.
 
 Richiede Android 9 o successivo, una biometria di classe 3 e un controller ZTNET
 raggiungibile in https. Provata sulle risposte di ZTNET 0.8.8 e 0.8.11.
+
+### Token API di ZTNET
+
+Si crea nella pagina web di ZTNET, impostazioni dell'account, API Access Tokens. Conviene
+scegliere entrambi i tipi (Personal e Organization) e Never come scadenza.
+
+L'API di ZTNET fa meno dell'interfaccia web: con il token si gestiscono i membri di tutte le
+reti e la configurazione di quelle delle organizzazioni. Per cambiare rotte, indirizzi e DNS
+delle reti personali serve l'accesso con email e password.
 
 ## Installare
 
@@ -35,7 +45,8 @@ Gli APK ufficiali sono firmati con il certificato che ha questa impronta SHA-256
 ## Sicurezza
 
 - Password e codici non vengono salvati: resta solo la sessione di ZTNET.
-- Il token di ZeroTier Central dà accesso a tutto l'account: si conserva cifrato come le sessioni.
+- I token API di ZTNET e di ZeroTier Central valgono senza password né 2FA: si conservano
+  cifrati come le sessioni.
 - Le sessioni sono cifrate (AES-256-GCM) con una chiave dell'Android Keystore che si usa
   solo dopo la biometria. Se cambiano le impronte registrate, le sessioni si cancellano.
 - Solo https, nessun reindirizzamento verso altri indirizzi, nessun backup nel cloud,

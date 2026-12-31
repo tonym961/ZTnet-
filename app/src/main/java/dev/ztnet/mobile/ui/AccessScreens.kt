@@ -257,7 +257,7 @@ fun ControllersScreen(
                                 listOfNotNull(
                                     c.email.ifBlank { c.userName }.ifBlank { null },
                                     "amministratore".takeIf { c.isAdmin },
-                                    "token".takeIf { c.kind == ControllerKind.CENTRAL },
+                                    "token API".takeIf { c.usesToken },
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -268,7 +268,7 @@ fun ControllersScreen(
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Altro per ${c.name}") }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem({ Text(if (c.kind == ControllerKind.CENTRAL) "Cambia token" else "Accedi di nuovo") }, { menu = false; onLogin(c.id) })
+                                DropdownMenuItem({ Text(if (c.kind == ControllerKind.CENTRAL) "Cambia token" else "Cambia accesso") }, { menu = false; onLogin(c.id) })
                                 DropdownMenuItem({ Text("Esci e rimuovi") }, { menu = false; removing = c })
                             }
                         }
@@ -282,8 +282,9 @@ fun ControllersScreen(
     removing?.let { c ->
         ConfirmDialog(
             title = "Rimuovere ${c.name}?",
-            text = if (c.kind == ControllerKind.CENTRAL) {
-                "Il token viene cancellato dal telefono, ma resta valido finché non lo elimini da my.zerotier.com. Le reti non vengono toccate."
+            text = if (c.usesToken) {
+                val where = if (c.kind == ControllerKind.CENTRAL) "my.zerotier.com" else "ZTNET"
+                "Il token viene cancellato dal telefono, ma resta valido finché non lo elimini da $where. Le reti non vengono toccate."
             } else {
                 "La sessione viene chiusa e il controller sparisce dall'app. Le reti su ZTNET non vengono toccate."
             },
@@ -299,6 +300,8 @@ fun ControllersScreen(
 fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
     val existing = remember(controllerId) { controllerId?.let(app.sessions::controller) }
     var central by rememberSaveable { mutableStateOf(existing?.kind == ControllerKind.CENTRAL) }
+    var ztnetToken by rememberSaveable { mutableStateOf(existing?.usesToken == true) }
+    val byToken = central || ztnetToken
     var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
     var url by rememberSaveable { mutableStateOf(existing?.baseUrl.orEmpty()) }
     var email by rememberSaveable { mutableStateOf(existing?.email.orEmpty()) }
@@ -321,8 +324,8 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
         val base = if (central) CentralClient.WEB else ZtnetClient.normalizeUrl(url, BuildConfig.ALLOW_HTTP)
         val key = token.trim()
         error = when {
-            central -> if (CentralClient.isToken(key)) null else "Incolla il token creato su my.zerotier.com, senza spazi."
             base == null -> "Indirizzo non valido: serve un indirizzo https, per esempio https://ztnet.esempio.it"
+            byToken -> "Incolla il token creato su ${if (central) "my.zerotier.com" else "ZTNET"}, senza spazi.".takeIf { !CentralClient.isToken(key) }
             email.isBlank() || password.isEmpty() -> "Inserisci email e password."
             askCode && code.length != 6 -> "Il codice 2FA ha 6 cifre."
             else -> null
@@ -334,6 +337,8 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
             try {
                 if (central) {
                     app.sessions.loginCentral(controllerId, name.trim(), key)
+                } else if (ztnetToken) {
+                    app.sessions.loginToken(controllerId, name.trim(), base, key)
                 } else {
                     app.sessions.login(controllerId, name.trim(), base, email.trim(), password, code.takeIf { askCode })
                 }
@@ -370,15 +375,7 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
         ) {
             Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (existing == null) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        listOf("ZTNET", "ZeroTier Central").forEachIndexed { i, label ->
-                            SegmentedButton(
-                                selected = central == (i == 1),
-                                onClick = { if (!busy) { central = i == 1; error = null; movedTo = null } },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                            ) { Text(label) }
-                        }
-                    }
+                    Choice("ZTNET", "ZeroTier Central", central) { if (!busy) { central = it; error = null; movedTo = null } }
                 }
                 if (!central) {
                     OutlinedTextField(
@@ -400,11 +397,21 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
-                if (central) {
+                if (!central) {
+                    Choice("Email e password", "Token API", ztnetToken) { if (!busy) { ztnetToken = it; error = null; movedTo = null } }
+                }
+                if (byToken) {
                     SecretField("Token API", token, { token = it }, showPassword, { showPassword = it }, busy, ::submit)
                     Text(
-                        "Per crearlo: my.zerotier.com, Account, API Access Tokens, Generate New Token. " +
-                            "Vale per la versione Legacy, non per il nuovo Central.",
+                        if (central) {
+                            "Per crearlo: my.zerotier.com, Account, API Access Tokens, Generate New Token. " +
+                                "Vale per la versione Legacy, non per il nuovo Central."
+                        } else {
+                            "Per crearlo: nella pagina web di ZTNET, impostazioni dell'account, API Access Tokens. " +
+                                "Scegli entrambi i tipi (Personal e Organization) e Never come scadenza: così non scade mai.\n\n" +
+                                "Con il token ZTNET lascia gestire i membri di tutte le reti e la configurazione di quelle delle " +
+                                "organizzazioni. Per la configurazione delle reti personali serve l'accesso con email e password."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -419,7 +426,7 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
                     )
                     SecretField("Password", password, { password = it }, showPassword, { showPassword = it }, busy, ::submit)
                 }
-                if (askCode && !central) {
+                if (askCode && !byToken) {
                     OutlinedTextField(
                         code, { v -> code = v.filter(Char::isDigit).take(6); error = null },
                         Modifier.fillMaxWidth().focusRequester(codeFocus),
@@ -436,11 +443,13 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
                     if (existing == null) TextButton({ url = to; movedTo = null; error = null }) { Text("Usa $to") }
                 }
                 Button(::submit, Modifier.fillMaxWidth(), enabled = !busy) {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(if (central) "Collega" else if (askCode) "Verifica e accedi" else "Accedi")
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(if (byToken) "Collega" else if (askCode) "Verifica e accedi" else "Accedi")
                 }
                 Text(
                     if (central) {
                         "Il token dà accesso a tutto il tuo account ZeroTier. L'app lo conserva cifrato con la tua biometria."
+                    } else if (ztnetToken) {
+                        "Il token vale senza password né 2FA. L'app lo conserva cifrato con la tua biometria."
                     } else {
                         "Password e codice non vengono salvati. L'app conserva solo la sessione, cifrata con la tua biometria."
                     },
@@ -451,6 +460,19 @@ fun LoginScreen(app: ZtApp, controllerId: String?, onBack: () -> Unit) {
         }
     }
 }
+
+/** Scelta tra due voci; `second` dice se è selezionata la seconda. */
+@Composable
+private fun Choice(a: String, b: String, second: Boolean, onChange: (Boolean) -> Unit) =
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        listOf(a, b).forEachIndexed { i, label ->
+            SegmentedButton(
+                selected = second == (i == 1),
+                onClick = { onChange(i == 1) },
+                shape = SegmentedButtonDefaults.itemShape(i, 2),
+            ) { Text(label) }
+        }
+    }
 
 @Composable
 private fun SecretField(

@@ -161,7 +161,11 @@ class NetworkViewModel(
                 val members = async { client.members(nwid) }
                 val detail = client.network(nwid)
                 val (removed, present) = members.await().partition { it.removed }
-                val network = detail.copy(removedMembers = detail.removedMembers + removed)
+                val network = detail.copy(removedMembers = detail.removedMembers + removed).let { n ->
+                    // Se il controller non dà i conteggi, si ricavano dall'elenco (senza i rimossi).
+                    if (n.authorizedCount != null) n
+                    else n.copy(memberCount = present.size, authorizedCount = present.count { it.authorized })
+                }
                 val sorted = present.sortedWith(
                     compareBy<Member>({ it.authorized }, { !it.link.online }, { it.title.lowercase() }),
                 )
@@ -222,7 +226,7 @@ fun NetworkScreen(app: ZtApp, controllerId: String, nwid: String, onLogin: () ->
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     if (state.working) CircularProgressIndicator(Modifier.padding(12.dp).height(20.dp), strokeWidth = 2.dp)
-                    if (network?.canManage == true) {
+                    if (network?.canManageMembers == true) {
                         IconButton({ adding = true }) { Icon(Icons.Default.Add, contentDescription = "Aggiungi un membro per ID") }
                     }
                 },

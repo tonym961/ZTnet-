@@ -37,7 +37,7 @@ sealed class ZtException(message: String) : IOException(message) {
     class TooManyAttempts : ZtException("Troppi tentativi. Aspetta un minuto e riprova.")
     class AccountExpired : ZtException("Account scaduto o disattivato.")
     class SessionExpired : ZtException("Sessione scaduta: accedi di nuovo.")
-    class TokenRejected : ZtException("Token non valido o revocato. Creane uno nuovo su my.zerotier.com.")
+    class TokenRejected(where: String = "su my.zerotier.com") : ZtException("Token non valido o revocato. Creane uno nuovo $where.")
     class SetupRequired(message: String) : ZtException(message)
     class Moved(val to: String) : ZtException("Il controller risponde a un altro indirizzo: $to")
     class WrongOrigin : ZtException("Il controller accetta accessi solo dal suo indirizzo ufficiale (NEXTAUTH_URL). Usa quello.")
@@ -62,8 +62,8 @@ fun Throwable.userMessage(): String = when (this) {
  * Client di un singolo controller ZTNET.
  *
  * Usa le stesse chiamate dell'interfaccia web (Better Auth per l'accesso, tRPC per il
- * resto), quindi valgono il 2FA e i permessi configurati sul server. La REST a token
- * non passa dal 2FA e non copre rotte, DNS e reti personali: qui non si usa.
+ * resto), quindi valgono il 2FA e i permessi configurati sul server e si può fare tutto.
+ * Per entrare con un token API, che non scade ma fa di meno, c'è [ZtnetApiClient].
  */
 class ZtnetClient(
     baseUrl: String,

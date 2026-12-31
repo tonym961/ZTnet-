@@ -4,6 +4,7 @@ import dev.ztnet.mobile.net.CentralClient
 import dev.ztnet.mobile.net.ControllerClient
 import dev.ztnet.mobile.net.Me
 import dev.ztnet.mobile.net.ZtException
+import dev.ztnet.mobile.net.ZtnetApiClient
 import dev.ztnet.mobile.net.ZtnetClient
 import dev.ztnet.mobile.security.Controller
 import dev.ztnet.mobile.security.ControllerKind
@@ -35,14 +36,20 @@ class Sessions(private val vault: Vault, private val userAgent: String, private 
     @Synchronized
     fun client(id: String): ControllerClient = clients.getOrPut(id) {
         val c = controller(id) ?: throw LockedException()
-        when (c.kind) {
-            ControllerKind.ZTNET -> ZtnetClient(c.baseUrl, c.cookies, http, userAgent) { fresh -> saveCookies(id, fresh) }
-            ControllerKind.CENTRAL -> centralClient(c.token)
+        when {
+            c.kind == ControllerKind.CENTRAL -> centralClient(c.token)
+            c.usesToken -> apiClient(c.baseUrl, c.token)
+            else -> ZtnetClient(c.baseUrl, c.cookies, http, userAgent) { fresh -> saveCookies(id, fresh) }
         }
     }
 
-    // A ZeroTier basta il nome dell'app: il modello del telefono serve solo a ZTNET.
-    private fun centralClient(token: String) = CentralClient(centralApi, token, http, userAgent.substringAfterLast(' '))
+    // Con un token basta il nome dell'app: il modello del telefono serve solo all'elenco
+    // dei dispositivi collegati di ZTNET, che riguarda le sessioni.
+    private val shortAgent = userAgent.substringAfterLast(' ')
+
+    private fun centralClient(token: String) = CentralClient(centralApi, token, http, shortAgent)
+
+    private fun apiClient(baseUrl: String, token: String) = ZtnetApiClient(baseUrl, token, http, shortAgent)
 
     /**
      * Accede e salva il controller. La password e il codice restano solo in memoria
@@ -98,6 +105,34 @@ class Sessions(private val vault: Vault, private val userAgent: String, private 
         )
     }
 
+    /** Collega un controller ZTNET con un token API: non c'è una sessione che scade. */
+    suspend fun loginToken(existingId: String?, name: String, baseUrl: String, token: String): String {
+        val existing = existingId?.let(::controller)
+        apiClient(baseUrl, token).me()
+        val saved = store(
+            Controller(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                name = name.ifBlank { baseUrl.toHttpUrl().host },
+                baseUrl = baseUrl,
+                // L'API non dice di chi è il token: se si sapeva già, si tiene.
+                email = existing?.email.orEmpty(),
+                userName = existing?.userName.orEmpty(),
+                token = token,
+            ),
+        )
+        // La sessione di prima non serve più: lasciarla aperta sul server sarebbe un accesso dimenticato.
+        if (existing != null && existing.cookies.isNotEmpty()) {
+            try {
+                ZtnetClient(existing.baseUrl, existing.cookies, http, userAgent).signOut()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Il token è già salvato e funziona: la vecchia sessione scadrà da sola.
+            }
+        }
+        return saved
+    }
+
     private fun store(saved: Controller): String {
         val stored = vault.update { data ->
             if (data.controllers.none { it.id == saved.id }) {
@@ -115,11 +150,11 @@ class Sessions(private val vault: Vault, private val userAgent: String, private 
      * Tiene vive le sessioni di tutti i controller. ZTNET sposta in avanti la scadenza
      * solo quando la sessione si usa: senza questo, un controller che non si apre da un
      * mese chiederebbe di nuovo password e 2FA. Un controller spento non ferma gli altri.
-     * Il token di ZeroTier Central non ha una sessione da rinnovare.
+     * Un token non ha una sessione da rinnovare.
      */
     suspend fun renewAll(now: Long = System.currentTimeMillis()) = coroutineScope {
         vault.data.value?.controllers.orEmpty()
-            .filter { it.kind == ControllerKind.ZTNET && now - (renewedAt[it.id] ?: 0L) >= RENEW_EVERY_MS }
+            .filter { !it.usesToken && now - (renewedAt[it.id] ?: 0L) >= RENEW_EVERY_MS }
             .forEach { c ->
                 launch {
                     try {

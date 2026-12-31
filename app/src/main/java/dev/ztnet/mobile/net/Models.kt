@@ -54,11 +54,12 @@ data class NetworkSummary(
     val nwid: String,
     val name: String,
     val description: String,
-    val authorized: Int,
+    /** `null` se il controller non lo dice (ZTNET con token API). */
+    val authorized: Int?,
     val total: Int,
     val org: Org?,
 ) {
-    val pending: Int get() = (total - authorized).coerceAtLeast(0)
+    val pending: Int get() = if (authorized == null) 0 else (total - authorized).coerceAtLeast(0)
 
     companion object {
         fun from(o: JsonObject, org: Org?): NetworkSummary {
@@ -102,12 +103,20 @@ data class NetworkDetail(
     val dnsServers: List<String>,
     val mtu: Int?,
     val memberCount: Int,
-    val authorizedCount: Int,
+    /** `null` se il controller non lo dice: si conta dall'elenco dei membri. */
+    val authorizedCount: Int?,
     val memberLimit: Int?,
     val removedMembers: List<Member>,
     val canConfigure: Boolean,
     val canManage: Boolean,
     val canAuthorize: Boolean,
+    /** Aggiungere, rimuovere e ripristinare membri. */
+    val canManageMembers: Boolean = canManage,
+    val canDescribeMembers: Boolean = canManageMembers,
+    /** Falso se i rimossi non compaiono: per riaverli si aggiungono di nuovo per ID. */
+    val removedAreListed: Boolean = true,
+    /** Perché la configurazione è in sola lettura, quando non dipende dal ruolo. */
+    val readOnlyReason: String? = null,
 ) {
     companion object {
         fun from(o: JsonObject): NetworkDetail {
@@ -164,7 +173,7 @@ data class Member(
     val version: String,
     val activeBridge: Boolean,
     val noAutoAssignIps: Boolean,
-    /** Solo Central: i rimossi arrivano nello stesso elenco degli altri. */
+    /** Con i token (Central e API di ZTNET) i rimossi arrivano nello stesso elenco degli altri. */
     val removed: Boolean = false,
 ) {
     val title: String get() = name.ifBlank { id }
@@ -185,7 +194,8 @@ data class Member(
                 description = o.str("description").orEmpty(),
                 authorized = o.bool("authorized"),
                 ips = o.strings("ipAssignments"),
-                link = Link.of(o.int("conStatus")),
+                // L'API a token delle reti personali dice solo se il membro è in linea.
+                link = o.int("conStatus")?.let(Link::of) ?: if (o.bool("online")) Link.ONLINE else Link.OFFLINE,
                 physicalAddress = o.str("physicalAddress").orEmpty(),
                 lastSeen = o.str("lastSeen"),
                 created = o.str("creationTime"),

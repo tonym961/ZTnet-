@@ -116,7 +116,7 @@ fun MemberPane(m: Member, network: NetworkDetail, vm: NetworkViewModel, onRemove
 
         // Dalla 0.8.11 anche il ruolo che può solo autorizzare può rinominare.
         EditField("Nome", m.name, network.canAuthorize, allowEmpty = false) { name -> vm.act("Nome salvato") { renameMember(it, m.id, name) } }
-        EditField("Descrizione", m.description, manage) { text -> vm.act("Descrizione salvata") { setMemberDescription(it, m.id, text) } }
+        EditField("Descrizione", m.description, network.canDescribeMembers) { text -> vm.act("Descrizione salvata") { setMemberDescription(it, m.id, text) } }
 
         Section("Indirizzi IP") {
             if (m.ips.isEmpty()) Text("Nessun indirizzo assegnato", style = MaterialTheme.typography.bodyMedium)
@@ -161,7 +161,7 @@ fun MemberPane(m: Member, network: NetworkDetail, vm: NetworkViewModel, onRemove
             InfoLine("Versione client", m.version.ifBlank { "sconosciuta" })
         }
 
-        if (manage && !isController) {
+        if (network.canManageMembers && !isController) {
             OutlinedButton(
                 { confirmRemove = true },
                 Modifier.fillMaxWidth(),
@@ -183,7 +183,11 @@ fun MemberPane(m: Member, network: NetworkDetail, vm: NetworkViewModel, onRemove
     if (confirmRemove) {
         ConfirmDialog(
             title = "Rimuovere ${m.title}?",
-            text = "Perde l'accesso e gli indirizzi IP assegnati. Resta tra i membri rimossi, da cui si può ripristinare.",
+            text = "Perde l'accesso e gli indirizzi IP assegnati. " + if (network.removedAreListed) {
+                "Resta tra i membri rimossi, da cui si può ripristinare."
+            } else {
+                "Per rimetterlo nella rete aggiungilo di nuovo per ID: ${m.id}."
+            },
             confirm = "Rimuovi",
             danger = true,
             onDismiss = { confirmRemove = false },
@@ -208,7 +212,7 @@ fun ConfigPane(n: NetworkDetail, vm: NetworkViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!edit) Message("Il tuo ruolo permette di vedere la configurazione, non di cambiarla.")
+            if (!edit) Message(n.readOnlyReason ?: "Il tuo ruolo permette di vedere la configurazione, non di cambiarla.")
 
             Section("Generale") {
                 EditField("Nome", n.name, manage, allowEmpty = false) { name -> vm.act("Nome salvato") { setName(it, name) } }
@@ -257,7 +261,7 @@ fun ConfigPane(n: NetworkDetail, vm: NetworkViewModel) {
                                 Text(m.title, style = MaterialTheme.typography.bodyMedium)
                                 Mono(m.id)
                             }
-                            if (manage) TextButton({ vm.act("${m.title} ripristinato") { restoreMember(it, m.id) } }) { Text("Ripristina") }
+                            if (n.canManageMembers) TextButton({ vm.act("${m.title} ripristinato") { restoreMember(it, m.id) } }) { Text("Ripristina") }
                         }
                     }
                 }

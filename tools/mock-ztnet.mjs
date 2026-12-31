@@ -5,7 +5,8 @@
 //   node tools/mock-ztnet.mjs            avvia su 127.0.0.1:1313
 //   PORT=1314 SUFFIX=-due node tools/mock-ztnet.mjs   secondo controller
 //   node tools/mock-ztnet.mjs code       stampa il codice 2FA corrente
-//   curl -X POST localhost:1313/__expire fa scadere le sessioni e revoca il token di Central
+//   curl -X POST localhost:1313/__expire fa scadere le sessioni e revoca i token
+// L'API a token di ZTNET sta sotto /api/v1: il token è "token-ztnet".
 // Sotto /central/api/v1 imita ZeroTier Central Legacy: il token è "token-di-prova".
 //   curl -X POST "localhost:1313/__update?v=0.1.1"  pubblica tools/update.apk come release finta
 import http from "node:http";
@@ -133,6 +134,44 @@ const procedures = {
 	"networkMember.create": ({ nwid, id }) => { find(nwid).members.push(member(id, null, false, [], 0)); return {}; },
 };
 
+// ---- API a token di ZTNET ----
+let apiToken = "token-ztnet";
+const ORG_NETWORK_FIELDS = ["name", "description", "private", "dns", "ipAssignmentPools", "routes", "v4AssignMode"];
+const ORG_MEMBER_FIELDS = ["name", "authorized", "activeBridge", "ipAssignments", "noAutoAssignIps", "deleted"];
+function rest(method, path, token, body) {
+	if (token !== apiToken) return [401, { error: "Invalid token" }];
+	const parts = path.split("/");
+	const orgId = parts[0] === "org" ? parts[1] : null;
+	if (parts[0] === "org" && !orgId) return [200, [{ ...ORG, ownerId: "u1" }]];
+	const [root, nwid, sub, id] = orgId ? parts.slice(2) : parts;
+	if (root !== "network") return [404, null];
+	const view = ({ members, organizationId, ...n }) => ({ ...n, id: n.nwid, memberCount: members.length });
+	const mine = networks.filter((n) => (n.organizationId || null) === orgId);
+	if (!nwid) return method === "GET" ? [200, mine.map(view)] : [200, create(body.name, orgId)];
+	const n = mine.find((x) => x.nwid === nwid);
+	if (!n) return [401, { error: "Network not found or access denied." }];
+	const refuse = (allowed) => Object.keys(body).find((k) => !allowed.includes(k));
+	if (!sub) {
+		if (method === "GET") return [200, view(n)];
+		if (!orgId) return [405, { error: "Method Not Allowed" }];
+		if (method === "DELETE") { networks = networks.filter((x) => x !== n); return [204, null]; }
+		if (refuse(ORG_NETWORK_FIELDS)) return [400, { error: `Invalid field: ${refuse(ORG_NETWORK_FIELDS)}` }];
+		return [200, view(Object.assign(n, body))];
+	}
+	// Personali: come nel database, con "online" al posto dello stato del collegamento.
+	const show = ({ conStatus, ...m }) => (orgId ? { conStatus, ...m } : { ...m, online: conStatus > 0, creationTime: Date.now() - 9e9 });
+	if (!id) return [200, n.members.filter((m) => !orgId || !m.deleted).map(show)];
+	let m = n.members.find((x) => x.id === id);
+	if (method === "DELETE") { if (!m) return [401, { error: "Member or Network not found or access denied." }]; Object.assign(m, { deleted: true, authorized: false, ipAssignments: [] }); return [200, null]; }
+	const allowed = orgId ? ORG_MEMBER_FIELDS : ["name", "description", "authorized", "deleted"];
+	if (refuse(allowed)) return [400, { error: { message: "Validation error", fieldErrors: { "": [`Unrecognized key: ${refuse(allowed)}`] } } }];
+	if (m?.deleted && body.deleted !== false) return [409, { error: "Member is deleted. Set `deleted: false` to restore the member before modifying it." }];
+	if (!m) n.members.push((m = member(id, null, false, [], 0)));
+	Object.assign(m, body);
+	if (body.authorized && !m.ipAssignments.length) m.ipAssignments = [`10.121.15.${60 + (nextId++ % 100)}`];
+	return [200, show(m)];
+}
+
 // ---- ZeroTier Central Legacy ----
 const CENTRAL_USER = { id: "utente-1", displayName: "Utente Prova", email: USER.email };
 let centralToken = "token-di-prova";
@@ -208,7 +247,11 @@ http.createServer(async (req, res) => {
 		// Nel registro mai corpo o header: conterrebbero credenziali.
 		console.log(`${status} ${req.method} ${url.pathname}`);
 	};
-	if (url.pathname === "/__expire") { sessions = new Set(); centralToken = null; return send(200, {}); }
+	if (url.pathname === "/__expire") { sessions = new Set(); centralToken = null; apiToken = null; return send(200, {}); }
+	if (url.pathname.startsWith("/api/v1/")) {
+		const [status, data] = rest(req.method, url.pathname.slice("/api/v1/".length), req.headers["x-ztnet-auth"], body ? JSON.parse(body) : {});
+		return send(status, data);
+	}
 	if (url.pathname.startsWith("/central/api/v1/")) {
 		const [status, data] = central(req.method, url.pathname.slice("/central/api/v1".length), req.headers.authorization, body ? JSON.parse(body) : {});
 		return send(status, data ?? (status === 403 ? "forbidden" : null));

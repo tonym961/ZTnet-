@@ -18,7 +18,7 @@ enum class ControllerKind { ZTNET, CENTRAL }
 
 /**
  * Un controller. Per ZTNET i cookie sono la sessione: password e codici 2FA non si salvano
- * mai. Per ZeroTier Central c'è solo il token dell'account.
+ * mai. Per ZeroTier Central, e per ZTNET se si preferisce, c'è solo il token API.
  */
 @Serializable
 data class Controller(
@@ -31,7 +31,9 @@ data class Controller(
     val isAdmin: Boolean = false,
     val kind: ControllerKind = ControllerKind.ZTNET,
     val token: String = "",
-)
+) {
+    val usesToken: Boolean get() = token.isNotEmpty()
+}
 
 @Serializable
 data class VaultData(val controllers: List<Controller> = emptyList())
