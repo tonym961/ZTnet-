@@ -16,6 +16,7 @@ Client non ufficiale, non collegato al progetto ZTNET né a ZeroTier.
 - Configurazione: rotte, pool IPv4, DNS, rete privata o pubblica.
 - Ricerca trascinando giù: reti e organizzazioni di tutti i controller insieme, e i membri
   dentro una rete. Trascinando di più si aggiorna.
+- Avvisi, se li attivi, quando un dispositivo nuovo aspetta l'autorizzazione, anche ad app chiusa.
 - Due pannelli sui pieghevoli aperti e sui tablet.
 - Tema scuro con i colori di ZTNET, chiaro o come il telefono.
 
@@ -52,10 +53,19 @@ Gli APK ufficiali sono firmati con il certificato che ha questa impronta SHA-256
   cifrati come le sessioni.
 - Le sessioni sono cifrate (AES-256-GCM) con una chiave dell'Android Keystore che si usa
   solo dopo la biometria. Se cambiano le impronte registrate, le sessioni si cancellano.
+- Gli avvisi sono spenti finché non li attivi. Per controllare ad app chiusa serve una seconda copia
+  delle sessioni e dei token, cifrata con una chiave del Keystore che non chiede la biometria. Si
+  cancella spegnendo gli avvisi, o se cambiano le impronte registrate.
 - Solo https, nessun reindirizzamento verso altri indirizzi, nessun backup nel cloud,
   schermate bloccate.
 - Nessuna raccolta di dati: l'app parla con i controller aggiunti e con GitHub, solo per
   cercare aggiornamenti.
+
+## Avvisi
+
+Si attivano in Impostazioni, Notifiche. Non passano da servizi esterni: è il telefono a controllare,
+ogni 15 minuti circa, che è il minimo concesso da Android. Senza l'esenzione dal risparmio di
+batteria, che l'app propone, i controlli possono ritardare anche di ore.
 
 ## Aggiornamenti
 

@@ -16,13 +16,17 @@ import javax.crypto.spec.GCMParameterSpec
 class MasterKeyLostException : Exception()
 
 /**
- * Chiave nel Keystore hardware che si usa solo con biometria forte, una volta per ogni
- * autenticazione. Se si registra una nuova impronta Android la invalida: chi aggiunge
- * il proprio dito al telefono non entra nell'app.
+ * Chiave che si usa solo con biometria forte, una volta per ogni autenticazione. Se si
+ * registra una nuova impronta Android la invalida: chi aggiunge il proprio dito al
+ * telefono non entra nell'app.
  */
-object MasterKey {
-    private const val STORE = "AndroidKeyStore"
-    private const val ALIAS = "ztnet_master"
+object MasterKey : DeviceKey("ztnet_master", biometric = true)
+
+/** Chiave della copia per i controlli ad app chiusa: nessuno può mettere il dito, quindi non lo chiede. */
+object WatchKey : DeviceKey("ztnet_watch", biometric = false)
+
+/** Una chiave nel Keystore hardware, da cui non si può copiare. */
+sealed class DeviceKey(private val alias: String, private val biometric: Boolean) {
 
     /** Crea una chiave nuova e il cipher per cifrare la DEK. */
     fun createCipher(): Cipher {
@@ -37,7 +41,7 @@ object MasterKey {
 
     fun unlockCipher(iv: ByteArray): Cipher {
         try {
-            val key = store().getKey(ALIAS, null) as? SecretKey ?: throw MasterKeyLostException()
+            val key = store().getKey(alias, null) as? SecretKey ?: throw MasterKeyLostException()
             return Cipher.getInstance(Vault.AES_GCM).apply {
                 init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             }
@@ -49,25 +53,30 @@ object MasterKey {
     }
 
     fun delete() {
-        store().deleteEntry(ALIAS)
+        store().deleteEntry(alias)
     }
 
     private fun store() = KeyStore.getInstance(STORE).apply { load(null) }
 
     private fun generate(strongBox: Boolean): SecretKey {
         val purposes = KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        val spec = KeyGenParameterSpec.Builder(ALIAS, purposes)
+        val spec = KeyGenParameterSpec.Builder(alias, purposes)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            .setUserAuthenticationRequired(true)
-            .setInvalidatedByBiometricEnrollment(true)
             .setIsStrongBoxBacked(strongBox)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            spec.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+        if (biometric) {
+            spec.setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                spec.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+            }
         }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE)
             .apply { init(spec.build()) }
             .generateKey()
+    }
+
+    private companion object {
+        const val STORE = "AndroidKeyStore"
     }
 }

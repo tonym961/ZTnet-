@@ -1,5 +1,6 @@
 package dev.ztnet.mobile.data
 
+import dev.ztnet.mobile.net.ControllerClient
 import dev.ztnet.mobile.net.NetworkSummary
 import dev.ztnet.mobile.net.Org
 import dev.ztnet.mobile.net.needsLogin
@@ -60,14 +61,8 @@ class NetworkIndex(private val sessions: Sessions, private val scope: CoroutineS
         _state.update { it - id }
     }
 
-    private suspend fun load(id: String) = coroutineScope {
-        val client = sessions.client(id)
-        val personal = async { client.personalNetworks() }
-        val orgs = client.organizations()
-        val perOrg = orgs.map { async { client.organizationNetworks(it) } }
-        val all = (personal.await() + perOrg.flatMap { it.await() })
-            .distinctBy { it.nwid }
-            .sortedWith(compareBy({ it.org?.name?.lowercase().orEmpty() }, { it.name.lowercase() }))
+    private suspend fun load(id: String) {
+        val (orgs, all) = sessions.client(id).allNetworks()
         change(id) { it.copy(networks = all, orgs = orgs, loadedAt = System.currentTimeMillis()) }
     }
 
@@ -87,6 +82,16 @@ class NetworkIndex(private val sessions: Sessions, private val scope: CoroutineS
 
     private fun change(id: String, block: (ControllerNetworks) -> ControllerNetworks) =
         _state.update { it + (id to block(it[id] ?: ControllerNetworks())) }
+}
+
+/** Le organizzazioni, e tutte le reti: personali e loro. */
+suspend fun ControllerClient.allNetworks(): Pair<List<Org>, List<NetworkSummary>> = coroutineScope {
+    val personal = async { personalNetworks() }
+    val orgs = organizations()
+    val perOrg = orgs.map { async { organizationNetworks(it) } }
+    orgs to (personal.await() + perOrg.flatMap { it.await() })
+        .distinctBy { it.nwid }
+        .sortedWith(compareBy({ it.org?.name?.lowercase().orEmpty() }, { it.name.lowercase() }))
 }
 
 // ---- Ricerca ----

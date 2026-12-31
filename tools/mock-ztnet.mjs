@@ -6,6 +6,7 @@
 //   PORT=1314 SUFFIX=-due node tools/mock-ztnet.mjs   secondo controller
 //   node tools/mock-ztnet.mjs code       stampa il codice 2FA corrente
 //   curl -X POST localhost:1313/__expire fa scadere le sessioni e revoca i token
+//   curl -X POST "localhost:1313/__join?nwid=c0ffee0000000001&id=1234567890"  un dispositivo chiede di entrare
 // L'API a token di ZTNET sta sotto /api/v1: il token è "token-ztnet".
 // Sotto /central/api/v1 imita ZeroTier Central Legacy: il token è "token-di-prova".
 //   curl -X POST "localhost:1313/__update?v=0.1.1"  pubblica tools/update.apk come release finta
@@ -249,6 +250,13 @@ http.createServer(async (req, res) => {
 		console.log(`${status} ${req.method} ${url.pathname}`);
 	};
 	if (url.pathname === "/__expire") { sessions = new Set(); centralToken = null; apiToken = null; return send(200, {}); }
+	if (url.pathname === "/__join") {
+		const [nwid, id] = ["nwid", "id"].map((k) => url.searchParams.get(k));
+		const central = centralNetworks.find((n) => n.id === nwid);
+		if (central) central.members.push(centralMember(id, "", false, [], 0));
+		else find(nwid).members.push(member(id, null, false, [], 3));
+		return send(200, {});
+	}
 	if (url.pathname.startsWith("/api/v1/")) {
 		const [status, data] = rest(req.method, url.pathname.slice("/api/v1/".length), req.headers["x-ztnet-auth"], body ? JSON.parse(body) : {});
 		return send(status, data);

@@ -58,6 +58,7 @@ import dev.ztnet.mobile.net.NetMath
 import dev.ztnet.mobile.net.NetworkDetail
 import dev.ztnet.mobile.net.needsLogin
 import dev.ztnet.mobile.net.userMessage
+import dev.ztnet.mobile.watch.Watch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -82,6 +83,7 @@ data class NetworkState(
 
 class NetworkViewModel(
     private val sessions: Sessions,
+    private val watch: Watch,
     private val controllerId: String,
     private val nwid: String,
 ) : ViewModel() {
@@ -161,6 +163,7 @@ class NetworkViewModel(
                     compareBy<Member>({ it.authorized }, { !it.link.online }, { it.title.lowercase() }),
                 )
                 _state.update { it.copy(network = network, members = sorted, error = null, expired = false) }
+                watch.looked(controllerId, nwid, present.filter { !it.authorized }.map { it.id })
             }
         } catch (e: CancellationException) {
             throw e
@@ -187,7 +190,7 @@ private val TABS = listOf("Membri", "Configurazione")
 
 @Composable
 fun NetworkScreen(app: ZtApp, controllerId: String, nwid: String, onLogin: () -> Unit, onBack: () -> Unit) {
-    val vm = viewModel<NetworkViewModel>(factory = factoryOf { NetworkViewModel(app.sessions, controllerId, nwid) })
+    val vm = viewModel<NetworkViewModel>(factory = factoryOf { NetworkViewModel(app.sessions, app.watch, controllerId, nwid) })
     val state by vm.state.collectAsStateWithLifecycle()
     val kind = remember(controllerId) { app.sessions.controller(controllerId)?.kind }
     var tab by rememberSaveable { mutableIntStateOf(0) }

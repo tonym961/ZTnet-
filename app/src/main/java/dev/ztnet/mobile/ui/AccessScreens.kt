@@ -83,6 +83,7 @@ fun LockScreen(app: ZtApp, activity: FragmentActivity) {
             // Comportamento voluto: chi registra una nuova impronta non eredita l'accesso.
             app.vault.wipe()
             MasterKey.delete()
+            app.watch.forget()
             error = "Le impronte o il volto registrati sul telefono sono cambiati. " +
                 "Per sicurezza le sessioni salvate sono state cancellate: sblocca e accedi di nuovo ai controller."
             return
@@ -371,6 +372,7 @@ fun SettingsScreen(app: ZtApp, onBack: () -> Unit) {
                         ThemeChoice.entries.forEach { choice -> ChoicePill(choice.label, theme == choice) { app.theme.set(choice) } }
                     }
                 }
+                WatchSection(app.watch)
                 UpdateSection(app.updater)
                 Section("Informazioni") {
                     Note(

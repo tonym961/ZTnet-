@@ -3,9 +3,12 @@ package dev.ztnet.mobile.net
 /** Controlli sugli indirizzi, fatti prima di mandare una modifica al controller. */
 object NetMath {
     private val nodeId = Regex("^[0-9a-f]{10}$")
+    private val networkId = Regex("^[0-9a-f]{16}$")
     private val domain = Regex("^(?=.{1,253}$)([a-zA-Z0-9_]([a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?)(\\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$")
 
     fun isNodeId(s: String) = nodeId.matches(s)
+
+    fun isNetworkId(s: String) = networkId.matches(s)
 
     fun isDomain(s: String) = domain.matches(s)
 

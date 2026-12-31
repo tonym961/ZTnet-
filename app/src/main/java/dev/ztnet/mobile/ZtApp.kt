@@ -13,6 +13,7 @@ import dev.ztnet.mobile.data.NetworkIndex
 import dev.ztnet.mobile.data.Sessions
 import dev.ztnet.mobile.security.Vault
 import dev.ztnet.mobile.update.Updater
+import dev.ztnet.mobile.watch.Watch
 import java.io.File
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,17 +33,21 @@ class ZtApp : Application() {
         private set
     lateinit var updater: Updater
         private set
+    lateinit var watch: Watch
+        private set
 
     override fun onCreate() {
         super.onCreate()
         vault = Vault(File(noBackupFilesDir, "vault"))
         // Forma da browser mobile: ZTNET la usa per riconoscere il dispositivo.
         val agent = "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL}) ZTnet/${BuildConfig.VERSION_NAME}"
-        sessions = Sessions(vault, agent.filter { it.code in 32..126 }, BuildConfig.CENTRAL_API)
+            .filter { it.code in 32..126 }
+        sessions = Sessions(vault, agent, BuildConfig.CENTRAL_API)
         networks = NetworkIndex(sessions, MainScope())
         lock = AppLock(this, vault, sessions)
         theme = ThemeSetting(this)
         updater = Updater(this)
+        watch = Watch(this, vault, agent)
         ProcessLifecycleOwner.get().lifecycle.addObserver(lock)
     }
 }

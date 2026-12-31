@@ -36,7 +36,13 @@ data class Controller(
 }
 
 @Serializable
-data class VaultData(val controllers: List<Controller> = emptyList())
+data class VaultData(
+    val controllers: List<Controller> = emptyList(),
+    /** Solo nella copia per i controlli ad app chiusa: "rete/dispositivo" già in attesa, per controller. */
+    val seen: Map<String, Set<String>> = emptyMap(),
+    /** Solo nella copia: controller di cui si è già detto che l'accesso non vale più. */
+    val lost: Set<String> = emptySet(),
+)
 
 /**
  * Archivio cifrato dei controller.

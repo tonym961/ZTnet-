@@ -16,7 +16,7 @@ val signing = Properties().apply {
 
 // Una sola versione da cambiare; il codice numerico ne deriva (0.1.0 = 100).
 // -Pversione=X.Y.Z la sostituisce per provare gli aggiornamenti.
-val appVersion = (findProperty("versione") as String?) ?: "0.4.0"
+val appVersion = (findProperty("versione") as String?) ?: "0.5.0"
 // Repository pubblico da cui l'app si aggiorna: release con etichetta vX.Y.Z e APK allegato.
 val updateRepo = "tonym961/ZTnet-"
 
